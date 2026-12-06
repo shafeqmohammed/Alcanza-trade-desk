@@ -1,0 +1,55 @@
+<!-- Alcanza quote form: paste this block into quote.html where the form should appear.
+     It saves each request into the Supabase table "web_enquiries"; the Trade Desk shows it instantly.
+     Replace the two values in ALCANZA_FORM below with your Project URL and anon public key. -->
+<style>
+.alc-form{max-width:640px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;font-family:Montserrat,system-ui,sans-serif}
+.alc-form label{display:flex;flex-direction:column;gap:5px;font-size:.85rem;font-weight:600;color:#14171F}
+.alc-form input,.alc-form select,.alc-form textarea{font:inherit;font-weight:400;padding:10px 12px;border:1px solid #D6D2CA;border-radius:6px;background:#fff;color:#14171F}
+.alc-form textarea{min-height:110px}
+.alc-form .full{grid-column:1/-1}
+.alc-form button{background:#E63323;color:#fff;border:0;border-radius:6px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer;justify-self:start}
+.alc-form button:disabled{opacity:.6}
+.alc-form .hp{position:absolute;left:-9999px}
+.alc-msg{grid-column:1/-1;font-size:.9rem;margin:0}
+@media (max-width:600px){.alc-form{grid-template-columns:1fr}}
+</style>
+<form class="alc-form" id="alc-quote" novalidate>
+  <label>Your name *<input name="name" required maxlength="120" autocomplete="name"></label>
+  <label>Company<input name="company" maxlength="160" autocomplete="organization"></label>
+  <label>Country *<input name="country" required maxlength="80" autocomplete="country-name"></label>
+  <label>Phone / WhatsApp<input name="phone" type="tel" maxlength="40" autocomplete="tel" placeholder="+971 …"></label>
+  <label class="full">Email<input name="email" type="email" maxlength="160" autocomplete="email"></label>
+  <label>Product *<input name="product" required maxlength="160" list="alc-products" placeholder="e.g. Teja S17 dry red chilli"></label>
+  <label>Quantity<input name="quantity" maxlength="80" placeholder="e.g. 1 × 40ft / 14 MT"></label>
+  <label>Delivery terms<select name="incoterm"><option value="">Not sure</option><option>FOB</option><option>CFR</option><option>CIF</option><option>EXW</option><option>DAP</option></select></label>
+  <label>Destination port<input name="port" maxlength="120" placeholder="e.g. Jebel Ali"></label>
+  <label class="full">Requirements<textarea name="message" maxlength="4000" placeholder="Grade, packing, specifications, target price, delivery date…"></textarea></label>
+  <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+  <button type="submit">Request a quote</button>
+  <p class="alc-msg" id="alc-msg" role="status"></p>
+  <datalist id="alc-products"><option value="Black pepper"><option value="Cardamom"><option value="Dry red chilli (Teja S17)"><option value="Turmeric"><option value="Desiccated coconut"><option value="Coconut oil"><option value="Cashew kernels"><option value="Coir products"><option value="Fresh fruit & vegetables"></datalist>
+</form>
+<script>
+window.ALCANZA_FORM = {
+  supabaseUrl: "https://tithqmtsyfbqjdqffzvi.supabase.co",
+  supabaseAnonKey: "sb_publishable_xwAdXCqP2Vgznplox9yEQw_qysN7zcW"
+};
+(function(){
+  var f=document.getElementById("alc-quote"), msg=document.getElementById("alc-msg");
+  f.addEventListener("submit", async function(ev){
+    ev.preventDefault();
+    var d=Object.fromEntries(new FormData(f).entries());
+    if(d.website){ msg.textContent="Thank you. We'll be in touch shortly."; f.reset(); return; } // bot trap
+    if(!d.name||!d.country||!d.product){ msg.style.color="#B4231A"; msg.textContent="Please fill in your name, country and product."; return; }
+    if(!d.email&&!d.phone){ msg.style.color="#B4231A"; msg.textContent="Please give an email or a phone number so we can reply."; return; }
+    var btn=f.querySelector("button"); btn.disabled=true; msg.style.color="#14171F"; msg.textContent="Sending…";
+    var row={name:d.name,company:d.company||null,country:d.country,email:d.email||null,phone:d.phone||null,product:d.product,quantity:d.quantity||null,incoterm:d.incoterm||null,port:d.port||null,message:d.message||null,page:location.pathname};
+    try{
+      var r=await fetch(ALCANZA_FORM.supabaseUrl+"/rest/v1/web_enquiries",{method:"POST",headers:{"apikey":ALCANZA_FORM.supabaseAnonKey,"Content-Type":"application/json","Prefer":"return=minimal"},body:JSON.stringify(row)});
+      if(!r.ok) throw new Error(r.status);
+      f.reset(); msg.style.color="#1E7F4F"; msg.textContent="Thank you. Your request has reached our trade desk and we'll reply within one working day.";
+    }catch(e){ msg.style.color="#B4231A"; msg.innerHTML="Sorry, that didn't go through. Please WhatsApp us on <a href=\"https://wa.me/917675991956\">+91 76759 91956</a> or email sales@alcanzaglobalexim.com."; }
+    btn.disabled=false;
+  });
+})();
+</script>

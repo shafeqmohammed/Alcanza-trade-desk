@@ -1,0 +1,12 @@
+# Signing keys and passwords never go in git
+*.jks
+*.keystore
+keystore-password*.txt
+signing/
+# Built files
+*.apk
+*.zip
+dist/
+node_modules/
+android/source/build/
+.DS_Store
