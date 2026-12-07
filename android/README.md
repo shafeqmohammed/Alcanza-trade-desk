@@ -1,6 +1,6 @@
 # Alcanza Trade Desk for Android
 
-`Alcanza-Trade-Desk-Android-1.7.1.apk` is the same desk as the web and desktop apps, built for phones. It needs Android 7.0 or newer.
+`Alcanza-Trade-Desk-Android-1.8.0.apk` is the same desk as the web and desktop apps, built for phones. It needs Android 7.0 or newer.
 
 ## Install on a phone
 1. Send the APK to the phone, for example by WhatsApp to yourself, Google Drive or a USB cable.

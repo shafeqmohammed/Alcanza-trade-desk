@@ -29,6 +29,12 @@ Staff never click a link. The app emails a 6-digit code and they type it in. Thi
 1. Upload `index.html`, `config.js` and `favicon.ico` to a folder on your hosting, for example `/desk/`. Staff open `https://alcanzaglobalexim.com/desk/` and sign in with their password or an emailed code.
 2. Open `quote.html` on your site and paste the whole `quote-form.html` block where the form should appear. Each request then shows up instantly under **Website enquiries** in the desk.
 
+## 5. Photos, videos and the document vault (v1.8)
+Run `09-files-and-vault.sql` once (after 01, 04, 05 and 08). It creates the `attachments` and `file_log` tables and a private Storage bucket called `vault`.
+- Everyone on the team can add photos, videos and files to buyers, suppliers, products, enquiries, samples and certificates, and view them as watermarked copies.
+- Only admins and managers can download originals or create expiring share links. Supabase Storage enforces this, so a staff login can't fetch an original through the API either.
+- The Supabase Free plan allows files up to 50 MB and 1 GB of storage in total. Upgrade the plan if you upload a lot of video.
+
 ## What's different from the Claude version
 - Data lives in your own Postgres database, which you can export or back up from Supabase at any time.
 - Who added and who last edited each record is recorded by the database itself.

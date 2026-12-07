@@ -96,6 +96,28 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             } catch {
                 toast("Couldn't save the file")
             }
+        case "download":
+            // Original from the document vault (admins and managers only). Fetch it, then offer Save to Files / AirDrop / share.
+            guard let link = body["url"] as? String, let url = URL(string: link), url.scheme == "https" else { return }
+            let raw = (body["name"] as? String) ?? "document"
+            let name = raw.replacingOccurrences(of: "[^A-Za-z0-9._ -]", with: "_", options: .regularExpression)
+            toast("Downloading…")
+            URLSession.shared.downloadTask(with: url) { [weak self] tmp, response, error in
+                guard let self = self else { return }
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard let tmp = tmp, error == nil, code < 400 else {
+                    DispatchQueue.main.async { self.toast("Couldn't download the file") }
+                    return
+                }
+                let dest = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+                try? FileManager.default.removeItem(at: dest)
+                do {
+                    try FileManager.default.moveItem(at: tmp, to: dest)
+                    DispatchQueue.main.async { self.share([dest]) }
+                } catch {
+                    DispatchQueue.main.async { self.toast("Couldn't save the file") }
+                }
+            }.resume()
         case "share":
             let text = (body["text"] as? String) ?? ""
             share([text], subject: body["title"] as? String)

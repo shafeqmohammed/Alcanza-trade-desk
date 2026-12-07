@@ -817,6 +817,38 @@ select[multiple]{height:auto;padding:4px}
 .m-list>.li.ms-row{flex-direction:row;align-items:center;gap:12px}
 .m-card.m-sug{padding:14px 16px}
 @media (max-width:820px){.plan-sum{grid-template-columns:minmax(0,1fr)!important;gap:10px}.ms-row{flex-wrap:nowrap!important}.ms-row>.row{flex:none!important;flex-direction:column;align-items:flex-end;gap:4px}.ms-row .grow{flex:1 1 0!important}.mini-kpis small{font:var(--text-small)}}
+/* v1.8 files & vault */
+.media-panel{margin-top:4px}
+.media-panel .fprog{margin-top:10px;font-size:.82rem;padding:8px 10px;border-radius:var(--radius-md,8px);background:var(--bg-info-subtle);color:var(--status-info)}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.fgrid.sm{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin-bottom:6px}
+.ftile{display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid var(--border-default);border-radius:var(--radius-md,8px);background:var(--bg-surface);padding:6px;cursor:pointer;font:inherit;color:inherit;min-width:0}
+.ftile:hover{border-color:var(--border-strong)}
+.fthumb{position:relative;display:block;aspect-ratio:4/3;border-radius:6px;overflow:hidden;background:var(--bg-muted)}
+.fthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;-webkit-user-drag:none;user-select:none}
+.fthumb .fext{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 .78rem/1 var(--font-sans,system-ui);letter-spacing:.06em;color:var(--text-tertiary)}
+.fthumb img[src]+.fext{display:none}
+.fplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:rgba(20,23,31,.72);color:#fff;display:flex;align-items:center;justify-content:center;font-size:.8rem;padding-left:2px}
+.fpages{position:absolute;right:4px;bottom:4px;background:rgba(20,23,31,.72);color:#fff;font-size:.66rem;font-weight:600;padding:1px 6px;border-radius:10px}
+.fname{font-size:.8rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fmeta{font-size:.7rem;color:var(--text-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fgrid.sm .fmeta{display:none}
+.fadd{cursor:pointer}
+.fviewer{width:min(1040px,100%)}
+.fv-title{overflow:hidden;text-overflow:ellipsis}
+.fv-actions{margin:2px 0 10px;gap:8px}
+.fv-actions .btn svg{width:14px;height:14px}
+.fstage{position:relative;border-radius:var(--radius-md,8px);overflow:hidden;background:#1b1e26;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.fbody{max-height:min(72vh,900px);overflow:auto;display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px}
+.fbody .empty{color:#c9ccd3;background:transparent}
+.fpage{max-width:100%;height:auto;display:block;box-shadow:0 1px 4px rgba(0,0,0,.4);-webkit-user-drag:none;pointer-events:none}
+.fvideo{max-width:100%;max-height:68vh;background:#000}
+.fmark{position:absolute;inset:0;pointer-events:none;background-repeat:repeat;background-size:460px 230px;z-index:2}
+.fnote{font-size:.8rem;margin:10px 0 0}
+.flog{margin-top:10px;font-size:.84rem}.flog summary{cursor:pointer;font-weight:600}
+.fshare{margin:0 0 10px}
+@media print{.fviewer,.fstage{display:none!important}}
+@media (max-width:820px){.fviewer{width:100%}.fbody{max-height:62vh;padding:6px}.fgrid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}}
 </style>
 </head>
 <body>
@@ -2467,7 +2499,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.7.1";
+const APP_VERSION="1.8.0";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
@@ -2894,12 +2926,375 @@ LIST_DEFS.push(["Plan","sample_status","Sample statuses",[["waiting","Waiting fo
  ["Plan","milestone_status","Milestone statuses",[["done","Counts as done","bool"],["bad","Blocked","bool"]]]);
 { const ds=LIST_DEFS.find(d=>d[1]==="data_source"); if(ds) ds[3].push(["lead","Show on the Buyers page as a lead site","bool"],["priority","Priority","select:=High,Medium,Low"]); }
 
+/* ============ v1.8 Photos, videos & files, and the company document vault ============
+   Originals live in the private Supabase Storage bucket "vault" under orig/<id>/. Only admins and managers
+   can read them (storage rule in 09-files-and-vault.sql), so only they can download or make share links.
+   Everyone in the team views watermarked copies made at upload time (preview/<id>/…), with a second live
+   watermark naming the viewer and the time drawn over the viewer. */
+const FILES={list:[],missing:false,loaded:false,urls:new Map()};
+const FILE_ENT={buyers:["buyers","company","Buyer"],suppliers:["suppliers","name","Supplier"],enquiries:["enquiries","title","Enquiry"],certificates:["certificates","name","Certificate"],products:["products","name","Product"],samples:["samples","",""]};
+const MEDIA_COLLS=["buyers","suppliers","products","certificates","samples"];
+const MAX_FILE=50*1024*1024, MAX_VIDEO_SECS=300, MAX_PDF_PAGES=40;
+const docCats=()=>{ const L=lv("doc_category"); return L.length?L:["Certification","License / registration","Company document","Bank","Insurance","Lab report","Product sheet","Contract","Photo","Other"]; };
+const fmtSize=b=>!b?"":b<1048576?Math.max(1,Math.round(b/1024))+" KB":(b/1048576).toFixed(b<10485760?1:0)+" MB";
+const fExt=n=>(String(n||"").match(/\.([a-z0-9]{1,5})$/i)||[])[1]||"";
+const safeName=n=>String(n||"file").normalize("NFKD").replace(/[^A-Za-z0-9._-]+/g,"_").replace(/^_+|_+$/g,"").slice(-90)||"file";
+const uuid=()=>window.crypto?.randomUUID?crypto.randomUUID():"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^(crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4)).toString(16));
+const pvPath=(f,n)=>`preview/${f.id}/${n}`;
+const filesFor=(ent,id)=>FILES.list.filter(f=>f.entity===ent&&f.entity_id===id);
+const canEditFile=f=>isManager()||(f&&f.created_by===myId);
+const viewerName=()=>me?.full_name||personName(myId)||me?.email||"Team member";
+const missingFiles=()=>FILES.missing?`<div class="banner">Photos, videos and the document vault need one more database step. Run <b>09-files-and-vault.sql</b> in the Supabase SQL Editor, then reopen the app.</div>`:"";
+
+async function loadFiles(){
+  if(!sb) return;
+  const {data,error}=await sb.from("attachments").select("*").order("created_at",{ascending:false}).limit(5000);
+  FILES.loaded=true; if(error){ FILES.missing=true; return; }
+  FILES.list=data||[]; FILES.missing=false;
+}
+let filesT=null; const reloadFiles=()=>{ clearTimeout(filesT); filesT=setTimeout(async()=>{ await loadFiles(); scheduleRender(); refreshMediaPanels(); },400); };
+function filesInit(){ if(!sb) return; loadFiles().then(()=>{ scheduleRender(); refreshMediaPanels(); });
+  try{ sb.channel("files").on("postgres_changes",{event:"*",schema:"public",table:"attachments"},reloadFiles).subscribe(); }catch(_){} }
+
+// Short-lived signed links to the watermarked previews (cached so re-renders don't refetch)
+async function signedUrls(paths,secs=3600){
+  const now=Date.now(); const need=[...new Set(paths)].filter(p=>{ const c=FILES.urls.get(p); return !c||c.exp<now+120000; });
+  if(need.length){ const {data}=await sb.storage.from("vault").createSignedUrls(need,secs); (data||[]).forEach(d=>{ const u=d.signedUrl||d.signedURL; if(u) FILES.urls.set(d.path,{url:u,exp:now+secs*1000}); }); }
+  return paths.map(p=>FILES.urls.get(p)?.url||"");
+}
+async function hydrateThumbs(){
+  if(!sb) return; const imgs=[...document.querySelectorAll("img[data-thumb]:not([data-h])")]; if(!imgs.length) return;
+  imgs.forEach(i=>i.dataset.h="1"); const urls=await signedUrls(imgs.map(i=>i.dataset.thumb));
+  imgs.forEach((i,k)=>{ if(urls[k]) i.src=urls[k]; else i.closest(".fthumb")?.classList.add("noimg"); });
+}
+new MutationObserver(()=>{ clearTimeout(hydrateThumbs._t); hydrateThumbs._t=setTimeout(hydrateThumbs,50); }).observe(document.documentElement,{childList:true,subtree:true});
+
+/* ---- Watermarks ---- */
+function markLayer(w,h,title){
+  const c=document.createElement("canvas"); c.width=w; c.height=h; const x=c.getContext("2d");
+  const fs=Math.max(13,Math.round(Math.min(w,h)/20)); const brand=(COMPANY.name||"Alcanza Global Exim").toUpperCase();
+  const text=`${brand}  ·  CONFIDENTIAL`; x.font=`700 ${fs}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`;
+  const tw=x.measureText(text).width+fs*3, step=fs*4.2, R=Math.hypot(w,h);
+  x.save(); x.translate(w/2,h/2); x.rotate(-Math.PI/7); x.textAlign="center"; x.textBaseline="middle"; x.lineJoin="round";
+  for(let y=-R,row=0;y<R;y+=step,row++){ for(let px=-R-(row%2?tw/2:0);px<R;px+=tw){
+    x.lineWidth=Math.max(1.5,fs/9); x.strokeStyle="rgba(0,0,0,.20)"; x.strokeText(text,px,y); x.fillStyle="rgba(255,255,255,.34)"; x.fillText(text,px,y); } }
+  x.restore();
+  const bh=Math.max(18,Math.round(Math.min(w,h)/26)); x.fillStyle="rgba(20,23,31,.78)"; x.fillRect(0,h-bh,w,bh);
+  x.fillStyle="#E63323"; x.fillRect(0,h-bh,Math.max(4,bh/4),bh);
+  x.fillStyle="#fff"; x.font=`600 ${Math.round(bh*.52)}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`; x.textAlign="left"; x.textBaseline="middle";
+  const foot=`${COMPANY.name||"Alcanza Global Exim"} · ${title} · uploaded by ${viewerName()} ${new Date().toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})} · not for distribution`;
+  let t=foot; while(t.length>12&&x.measureText(t).width>w-bh) t=t.slice(0,-2); if(t!==foot) t=t.slice(0,-1)+"…";
+  x.fillText(t,bh*.6,h-bh/2);
+  return c;
+}
+// The live, per-viewer mark drawn over the viewer: name, email, date and time (tiled SVG)
+function viewerMark(){
+  const when=new Date().toLocaleString(undefined,{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+  const line=`${viewerName()} · ${me?.email||""} · ${when}`.replace(/[<>&"']/g,"");
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="460" height="230"><g transform="rotate(-24 230 115)" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif" font-size="15" font-weight="600" text-anchor="middle"><text x="230" y="100" fill="rgba(230,51,35,.30)" stroke="rgba(255,255,255,.35)" stroke-width=".6">${line}</text><text x="230" y="124" fill="rgba(20,23,31,.22)" font-size="12">ALCANZA GLOBAL EXIM · VIEW ONLY</text></g></svg>`;
+  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+}
+const toBlob=(c,type="image/jpeg",q=.84)=>new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error("Couldn't encode the preview")),type,q));
+function fitCanvas(src,sw,sh,max){ const k=Math.min(1,max/Math.max(sw,sh)); const w=Math.max(1,Math.round(sw*k)), h=Math.max(1,Math.round(sh*k));
+  const c=document.createElement("canvas"); c.width=w; c.height=h; const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,w,h); x.drawImage(src,0,0,w,h); return c; }
+async function stamped(src,sw,sh,max,title,q){ const c=fitCanvas(src,sw,sh,max); c.getContext("2d").drawImage(markLayer(c.width,c.height,title),0,0); return toBlob(c,"image/jpeg",q); }
+
+/* ---- Previews made on the uploader's device ---- */
+async function loadImage(file){ const url=URL.createObjectURL(file); try{ const img=new Image(); img.src=url; await img.decode(); return img; } finally{ setTimeout(()=>URL.revokeObjectURL(url),4000); } }
+let pdfReady=null;
+function loadPdfJs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib); if(pdfReady) return pdfReady;
+  const add=src=>new Promise((ok,no)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=()=>no(new Error("Couldn't load the PDF reader")); document.head.appendChild(s); });
+  pdfReady=(async()=>{ await add("vendor/pdf.worker.min.js"); await add("vendor/pdf.min.js"); if(!window.pdfjsLib) throw new Error("PDF reader unavailable"); return window.pdfjsLib; })();
+  pdfReady.catch(()=>{ pdfReady=null; }); return pdfReady;
+}
+const isPdf=file=>/pdf/i.test(file.type)||/\.pdf$/i.test(file.name);
+const kindOf=file=>/^image\//i.test(file.type)||/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(file.name)?"photo":/^video\//i.test(file.type)||/\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(file.name)?"video":"document";
+const fmtT=s=>{ s=Math.max(0,Math.round(s||0)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); };
+async function makePreview(file,kind,title,say){
+  const out={files:[],row:{preview_pages:0,preview_video:null,has_thumb:false,preview_note:null}};
+  try{
+    if(kind==="photo"){
+      const img=await loadImage(file); const w=img.naturalWidth, h=img.naturalHeight;
+      out.files.push(["p1.jpg",await stamped(img,w,h,2000,title,.84)],["thumb.jpg",await stamped(img,w,h,480,title,.78)]);
+      out.row.preview_pages=1; out.row.has_thumb=true;
+    } else if(isPdf(file)){
+      say("Reading the PDF…"); const L=await loadPdfJs();
+      const pdf=await L.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,disableFontFace:false}).promise;
+      const n=Math.min(pdf.numPages,MAX_PDF_PAGES);
+      for(let p=1;p<=n;p++){ say(`Watermarking page ${p} of ${n}…`);
+        const page=await pdf.getPage(p); const v1=page.getViewport({scale:1}); const vp=page.getViewport({scale:Math.min(2.4,1500/Math.max(v1.width,v1.height)*1.25)});
+        const c=document.createElement("canvas"); c.width=Math.round(vp.width); c.height=Math.round(vp.height); const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height);
+        await page.render({canvasContext:x,viewport:vp}).promise;
+        out.files.push([`p${p}.jpg`,await stamped(c,c.width,c.height,1700,title,.8)]);
+        if(p===1){ out.files.push(["thumb.jpg",await stamped(c,c.width,c.height,480,title,.76)]); out.row.has_thumb=true; }
+        page.cleanup(); }
+      out.row.preview_pages=n; if(pdf.numPages>n) out.row.preview_note=`The preview shows the first ${n} of ${pdf.numPages} pages.`;
+      pdf.destroy();
+    } else if(kind==="video"){
+      Object.assign(out,await videoPreview(file,title,say));
+    } else {
+      out.row.preview_note="No preview for this file type. Upload a PDF copy if the team needs to read it.";
+    }
+  }catch(err){ out.files=[]; Object.assign(out.row,{preview_pages:0,preview_video:null,has_thumb:false,preview_note:"No watermarked preview could be made on the uploading device ("+String(err?.message||err).slice(0,80)+")."}); }
+  return out;
+}
+async function videoPreview(file,title,say){
+  const out={files:[],row:{preview_pages:0,preview_video:null,has_thumb:false,preview_note:null}};
+  const url=URL.createObjectURL(file); const v=document.createElement("video"); v.src=url; v.muted=true; v.playsInline=true; v.preload="auto"; v.crossOrigin="anonymous";
+  v.style.cssText="position:fixed;left:-9999px;width:2px;height:2px"; document.body.appendChild(v);
+  const seek=t=>new Promise(ok=>{ v.onseeked=()=>ok(); v.currentTime=t; });
+  try{
+    await new Promise((ok,no)=>{ v.onloadeddata=ok; v.onerror=()=>no(new Error("this video format can't be played here")); setTimeout(()=>no(new Error("the video took too long to open")),20000); });
+    const dur=isFinite(v.duration)?v.duration:0, sw=v.videoWidth||1280, sh=v.videoHeight||720;
+    await seek(Math.min(1,dur/3||0)); out.files.push(["thumb.jpg",await stamped(v,sw,sh,480,title,.78)]); out.row.has_thumb=true;
+    const types=["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4","video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+    const mime=window.MediaRecorder&&HTMLCanvasElement.prototype.captureStream?types.find(t=>{ try{ return MediaRecorder.isTypeSupported(t); }catch(_){ return false; } }):null;
+    if(!mime){ out.row.preview_note="This device can't make a watermarked video copy. Upload the video from a computer or an Android phone so the team can watch it."; return out; }
+    const k=Math.min(1,1280/Math.max(sw,sh)); const W=Math.round(sw*k/2)*2, H=Math.round(sh*k/2)*2;
+    const c=document.createElement("canvas"); c.width=W; c.height=H; const x=c.getContext("2d"); const mark=markLayer(W,H,title);
+    const stream=c.captureStream(25); let ac=null;
+    try{ ac=new (window.AudioContext||window.webkitAudioContext)(); const src=ac.createMediaElementSource(v); const dest=ac.createMediaStreamDestination(); src.connect(dest);
+      dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t)); v.muted=false; await ac.resume(); }catch(_){ v.muted=true; }
+    const cap=Math.min(dur||MAX_VIDEO_SECS,MAX_VIDEO_SECS);
+    const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.round(Math.min(2.5e6,40e6*8/Math.max(cap,1)))});
+    const chunks=[]; rec.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); };
+    await seek(0); const draw=()=>{ x.drawImage(v,0,0,W,H); x.drawImage(mark,0,0); };
+    let done=false; const loop=()=>{ if(done) return; draw(); if(v.requestVideoFrameCallback) v.requestVideoFrameCallback(loop); else requestAnimationFrame(loop); };
+    draw(); rec.start(1000);
+    try{ await v.play(); }catch(_){ v.muted=true; await v.play(); }
+    loop();
+    const tick=setInterval(()=>say(`Watermarking the video: ${fmtT(v.currentTime)} of ${fmtT(cap)}. Keep this window open.`),500);
+    await new Promise(ok=>{ v.onended=ok; v.ontimeupdate=()=>{ if(v.currentTime>=cap) ok(); }; });
+    clearInterval(tick); done=true; draw(); v.pause();
+    await new Promise(ok=>{ rec.onstop=ok; rec.stop(); });
+    try{ ac&&ac.close(); }catch(_){}
+    const type=mime.split(";")[0]; const blob=new Blob(chunks,{type});
+    if(!blob.size) throw new Error("the recording came out empty");
+    const name=type==="video/mp4"?"v.mp4":"v.webm"; out.files.push([name,blob]); out.row.preview_video=name;
+    if(dur>cap) out.row.preview_note=`The watermarked copy shows the first ${fmtT(cap)} of ${fmtT(dur)}.`;
+    return out;
+  } finally { v.pause(); v.removeAttribute("src"); v.load(); v.remove(); URL.revokeObjectURL(url); }
+}
+
+/* ---- Upload ---- */
+async function uploadFiles(entity,entityId,files,meta={},say=()=>{}){
+  if(!sb){ toast("Sign in first"); return 0; }
+  if(FILES.missing){ toast("Run 09-files-and-vault.sql in Supabase first"); return 0; }
+  const list=[...files]; let ok=0;
+  for(const [i,file] of list.entries()){
+    const tag=list.length>1?`${i+1} of ${list.length}: `:"";
+    if(file.size>MAX_FILE){ toast(`${file.name} is ${fmtSize(file.size)}. The limit is 50 MB per file.`); continue; }
+    const id=uuid(), kind=kindOf(file); const title=(list.length===1&&meta.title)||file.name.replace(/\.[^.]+$/,"");
+    const row={id,entity,entity_id:entityId||null,kind,title,category:meta.category||null,notes:meta.notes||null,file_name:file.name,mime:file.type||"",size:file.size,orig_path:`orig/${id}/${safeName(file.name)}`,created_by:myId};
+    const put=[]; const S3=sb.storage.from("vault");
+    try{
+      say(tag+"Making a watermarked preview…");
+      const pv=await makePreview(file,kind,title,t=>say(tag+t)); Object.assign(row,pv.row);
+      say(tag+`Uploading ${file.name} (${fmtSize(file.size)})…`);
+      let r=await S3.upload(row.orig_path,file,{contentType:file.type||"application/octet-stream",upsert:false}); if(r.error) throw r.error; put.push(row.orig_path);
+      for(const [n,b] of pv.files){ const p=`preview/${id}/${n}`; r=await S3.upload(p,b,{contentType:b.type||"image/jpeg",upsert:false}); if(r.error) throw r.error; put.push(p); }
+      const {error}=await sb.from("attachments").insert(row); if(error) throw error;
+      FILES.list.unshift({...row,created_at:new Date().toISOString()}); ok++;
+    }catch(err){ const m=String(err?.message||err); toast(`Couldn't upload ${file.name}: ${/exceeded|too large|413|maximum/i.test(m)?"the file is larger than your Supabase plan allows":m}`); if(put.length) S3.remove(put).catch(()=>{}); }
+  }
+  say(""); if(ok) toast(ok===1?"File added":ok+" files added"); refreshMediaPanels(); scheduleRender(); return ok;
+}
+
+/* ---- Tiles and panels ---- */
+function fileTile(f){
+  const ex=fExt(f.file_name).toUpperCase()||"FILE";
+  return `<button type="button" class="ftile" data-fview="${f.id}" title="${esc(f.title)}"><span class="fthumb">${f.has_thumb?`<img data-thumb="${esc(pvPath(f,"thumb.jpg"))}" alt="" draggable="false">`:""}<span class="fext">${esc(f.kind==="video"?"VIDEO":ex)}</span>${f.kind==="video"?'<span class="fplay" aria-hidden="true">▶</span>':""}${f.preview_pages>1?`<span class="fpages">${f.preview_pages} pages</span>`:""}</span>
+   <span class="fname">${esc(f.title)}</span><span class="fmeta">${esc([f.category,fmtSize(f.size),f.created_at?fmtDate(dOf(f.created_at)):""].filter(Boolean).join(" · "))}</span></button>`;
+}
+const addBtn=(ent,id,label="Add files",cls="btn sm")=>`<label class="${cls} fadd" data-fadd-l>${label}<input type="file" multiple hidden data-fadd="${ent}:${id||""}" accept="image/*,video/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"></label>`;
+function mediaInner(ent,id){
+  const L=filesFor(ent,id);
+  return `<div class="ph"><h2>Photos, videos &amp; files <span class="muted num">${L.length}</span></h2><div class="row">${isPhone()?`<label class="btn sm fadd" data-fadd-l>Camera<input type="file" hidden accept="image/*" capture="environment" data-fadd="${ent}:${id}"></label>`:""}${addBtn(ent,id)}</div></div>
+   ${FILES.missing?`<p class="muted" style="margin:0">Run <b>09-files-and-vault.sql</b> in Supabase to switch this on.</p>`
+    :L.length?`<div class="fgrid">${L.map(fileTile).join("")}</div>`:`<p class="muted" style="margin:0;font-size:.84rem">Add product photos, warehouse and packing videos, catalogues and scans. The whole team can view them with a watermark; only admins and managers can download or share the originals.</p>`}
+   <div class="fprog muted" hidden></div>`;
+}
+const mediaPanel=(ent,id)=>`<div class="panel media-panel full" data-media="${ent}:${id}">${mediaInner(ent,id)}</div>`;
+function refreshMediaPanels(){ document.querySelectorAll("[data-media]").forEach(el=>{ const p=el.querySelector(".fprog"); if(p&&!p.hidden) return; const [e,i]=el.dataset.media.split(":"); el.innerHTML=mediaInner(e,i); }); }
+
+// Buyers, suppliers, products, certificates and samples: files in the edit form
+{ const _of=openForm; openForm=function(coll,id,preset={}){ _of(coll,id,preset); if(!MEDIA_COLLS.includes(coll)||!sb) return; const form=$("#mform"); const grid=form?.querySelector(".form"); if(!grid) return;
+  grid.insertAdjacentHTML("afterbegin",id?mediaPanel(coll,id):`<div class="panel media-panel full"><h2>Photos, videos &amp; files</h2><p class="muted" style="margin:0;font-size:.84rem">Save this ${esc(S[coll].one)} first, then open it again to add photos, videos and files.</p></div>`); }; }
+// Enquiries: files in the enquiry drawer
+{ const _rd2=refreshDrawer; refreshDrawer=function(){ _rd2(); const id=ui.openEnq, dyn=$("#dr-dyn"); if(!byId("enquiries",id)||!dyn||!sb) return; dyn.insertAdjacentHTML("beforeend",mediaPanel("enquiries",id)); }; }
+
+/* ---- Viewer: watermarked for everyone; download and share for admins and managers ---- */
+function ensureBox2(){ let b=$("#overlay2"); if(!b){ b=document.createElement("div"); b.id="overlay2"; document.body.appendChild(b); } return b; }
+function recordLink(f){ const d=FILE_ENT[f.entity]; if(!d||!f.entity_id) return f.entity==="company"?"Company document":"";
+  const r=byId(d[0],f.entity_id); if(!r) return d[2]?d[2]+" (deleted)":"";
+  const t=d[1]?r[d[1]]:S[d[0]]?.title?.(r); return `${d[2]||S[d[0]].one}: <a href="#" data-frec="${f.entity}:${f.entity_id}">${esc(t||"open")}</a>`; }
+async function logFile(f,action,detail){ try{ await sb.from("file_log").insert({attachment_id:f.id,action,detail:detail||null,user_id:myId}); }catch(_){} }
+async function openFile(id){
+  const f=FILES.list.find(x=>x.id===id); if(!f) return; const mgr=isManager(), ed=canEditFile(f);
+  const box=ensureBox2(); document.body.style.overflow="hidden";
+  box.innerHTML=`<div class="scrim modal-scrim" id="scrim2"><div class="modal fviewer" role="dialog" aria-modal="true" aria-label="${esc(f.title)}">
+   <div class="ph"><div style="min-width:0"><h2 class="fv-title">${esc(f.title)}</h2><div class="sub muted">${[esc(f.category||""),recordLink(f),esc(f.file_name),fmtSize(f.size),f.created_by?"added by "+esc(personName(f.created_by)):"",f.created_at?fmtDate(dOf(f.created_at)):""].filter(Boolean).join(" · ")}</div></div>
+    <button type="button" class="btn ghost" data-close2>Close</button></div>
+   <div class="row fv-actions">${mgr?`<button class="btn sm pri" data-fdl="${f.id}">${svgI("download")} Download original</button><button class="btn sm" data-fshare="${f.id}">Share link</button>`:`<span class="pill">View only</span>`}
+    ${ed?`<button class="btn sm ghost" data-fedit="${f.id}">Edit details</button><button class="btn sm ghost danger" data-fdel="${f.id}">Delete</button>`:""}</div>
+   <div id="fv-extra"></div>
+   <div class="fstage"><div class="fbody" id="fbody"><p class="muted" style="padding:24px">Loading the watermarked preview…</p></div><div class="fmark" style="background-image:url('${viewerMark()}')"></div></div>
+   ${f.notes?`<p class="fnote" style="white-space:pre-wrap">${esc(f.notes)}</p>`:""}
+   <p class="fnote muted">${mgr?"You're seeing the watermarked copy the team sees. <b>Download original</b> gives the clean file. Every download and share link is logged.":"Watermarked with your name and the time. Only admins and managers can download or share this file."} Screens can still be photographed, so the watermark shows who viewed it and when.${f.preview_note?" "+esc(f.preview_note):""}</p>
+   ${mgr?`<details class="flog"><summary>Activity</summary><div id="flog-body" class="muted">Loading…</div></details>`:""}
+  </div></div>`;
+  $("#scrim2").onclick=ev=>{ if(ev.target.id==="scrim2"||ev.target.closest("[data-close2]")) closeBox2(); };
+  const body=$("#fbody"); body.oncontextmenu=ev=>ev.preventDefault();
+  logFile(f,"view");
+  try{
+    if(f.preview_video){ const [u]=await signedUrls([pvPath(f,f.preview_video)],900); if(!u) throw new Error("no access");
+      body.innerHTML=`<video class="fvideo" controls playsinline preload="metadata" controlslist="nodownload noremoteplayback noplaybackrate" disablepictureinpicture disableremoteplayback src="${esc(u)}"></video>`;
+      const vid=body.querySelector("video"); vid.addEventListener("loadedmetadata",()=>{ if(vid.duration===Infinity){ vid.currentTime=1e7; vid.addEventListener("timeupdate",function fix(){ vid.removeEventListener("timeupdate",fix); vid.currentTime=0; }); } }); }
+    else if(f.preview_pages>0){ const paths=Array.from({length:f.preview_pages},(_,i)=>pvPath(f,`p${i+1}.jpg`)); const urls=await signedUrls(paths,900);
+      body.innerHTML=urls.map((u,i)=>u?`<img class="fpage" src="${esc(u)}" alt="${esc(f.title)} page ${i+1}" draggable="false">`:"").join("")||`<p class="muted" style="padding:24px">Couldn't load the preview.</p>`; }
+    else body.innerHTML=`<div class="empty"><b>No preview for this file</b>${esc(f.preview_note||"")} ${mgr?"Use Download original to open it.":"Ask an admin or manager if you need it."}</div>`;
+  }catch(_){ body.innerHTML=`<div class="empty"><b>Couldn't load the preview</b>Check your connection and try again.</div>`; }
+  if(mgr) loadFileLog(f);
+}
+function closeBox2(){ const b=$("#overlay2"); if(b) b.innerHTML=""; if(!$("#overlay")?.innerHTML) document.body.style.overflow=""; }
+async function loadFileLog(f){ const el=$("#flog-body"); if(!el) return;
+  const {data,error}=await sb.from("file_log").select("action,detail,user_id,at").eq("attachment_id",f.id).order("at",{ascending:false}).limit(40);
+  if(!$("#flog-body")) return; if(error){ el.textContent="Couldn't load the activity."; return; }
+  const T={view:"viewed",download:"downloaded the original",share:"made a share link"};
+  el.innerHTML=(data||[]).length?`<div class="list">${data.map(r=>`<div class="li"><div class="grow"><b>${esc(personName(r.user_id))}</b> ${T[r.action]||r.action}${r.detail?` <span class="muted">(${esc(r.detail)})</span>`:""}</div><span class="muted" style="font-size:.78rem">${esc(new Date(r.at).toLocaleString(undefined,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}))}</span></div>`).join("")}</div>`:"No activity yet."; }
+
+const isIOSApp=()=>/AlcanzaTradeDeskiOS\/(\d+)\.(\d+)/.test(navigator.userAgent)&&+RegExp.$1*100+ +RegExp.$2>=108;
+async function downloadOriginal(f){
+  const {data,error}=await sb.storage.from("vault").createSignedUrl(f.orig_path,300,{download:f.file_name});
+  if(error||!data?.signedUrl){ toast(/not.?found|denied|row-level|unauthori/i.test(error?.message||"")?"Only admins and managers can download originals.":"Couldn't download: "+(error?.message||"no link")); return; }
+  logFile(f,"download"); const url=data.signedUrl;
+  if(window.AndroidBridge){ if(AndroidBridge.download){ AndroidBridge.download(url,f.file_name,f.mime||""); toast("Downloading to Downloads/Alcanza"); } else location.href=url; return; }
+  if(window.webkit?.messageHandlers?.alcanza){ if(isIOSApp()) window.webkit.messageHandlers.alcanza.postMessage({type:"download",url,name:f.file_name}); else window.open(url,"_blank"); return; }
+  toast("Downloading…");
+  try{ const r=await fetch(url); if(!r.ok) throw new Error(r.status); const b=await r.blob(); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u; a.download=f.file_name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),4000); }
+  catch(_){ location.href=url; }
+}
+const SHARE_FOR=[[3600,"1 hour"],[86400,"24 hours"],[604800,"7 days"],[2592000,"30 days"]];
+function shareForm(f){ $("#fv-extra").innerHTML=`<div class="panel fshare"><div class="ph"><h2>Share the original</h2></div>
+  <div class="row"><label class="muted" style="font-size:.84rem">Link works for <select id="fs-exp" style="width:auto">${SHARE_FOR.map(([s,l],i)=>`<option value="${s}" ${i===2?"selected":""}>${l}</option>`).join("")}</select></label><button class="btn sm pri" id="fs-go">Create link</button></div>
+  <div id="fs-out"></div><p class="muted" style="margin:8px 0 0;font-size:.78rem">Anyone with the link can open the clean original until it expires. A link can't be withdrawn early, except by deleting the file. Share it only with the person who needs it.</p></div>`;
+  $("#fs-go").onclick=async()=>{ const secs=+$("#fs-exp").value; const {data,error}=await sb.storage.from("vault").createSignedUrl(f.orig_path,secs);
+    if(error||!data?.signedUrl){ toast("Couldn't make a link: "+(error?.message||"")); return; }
+    const until=new Date(Date.now()+secs*1000).toLocaleString(undefined,{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+    logFile(f,"share","link until "+until);
+    const msg=`${f.title} (${COMPANY.name||"Alcanza Global Exim"})\n${data.signedUrl}\nThis link works until ${until}.`;
+    $("#fs-out").innerHTML=`<label class="muted" style="display:block;margin-top:10px;font-size:.8rem">Link (until ${esc(until)})<input id="fs-url" readonly value="${esc(data.signedUrl)}" onfocus="this.select()"></label>
+     <div class="row" style="margin-top:8px"><button class="btn sm" id="fs-copy">Copy link</button><button class="btn sm" id="fs-send">Send…</button><a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">WhatsApp</a></div>`;
+    $("#fs-copy").onclick=async()=>toast(await copyText(data.signedUrl)?"Link copied":"Select the link and copy it");
+    $("#fs-send").onclick=async()=>{ if(window.AndroidBridge?.share){ AndroidBridge.share(f.title,msg); return; } if(window.webkit?.messageHandlers?.alcanza){ window.webkit.messageHandlers.alcanza.postMessage({type:"share",title:f.title,text:msg}); return; }
+      if(navigator.share){ try{ await navigator.share({title:f.title,text:msg}); return; }catch(e){ if(e?.name==="AbortError") return; } } location.href=`mailto:?subject=${encodeURIComponent(f.title)}&body=${encodeURIComponent(msg)}`; };
+  };
+}
+function editFileForm(f){ const vaultDoc=f.entity==="company"||f.entity==="certificates";
+  $("#fv-extra").innerHTML=`<form class="panel form" id="fe-form"><label class="full">Title<input name="title" required value="${esc(f.title)}"></label>
+   ${vaultDoc?`<label>Category<select name="category"><option value="">–</option>${docCats().map(c=>`<option ${c===f.category?"selected":""}>${esc(c)}</option>`).join("")}</select></label>`:""}
+   <label class="full">Notes<textarea name="notes" style="min-height:54px">${esc(f.notes||"")}</textarea></label><div class="full row"><button class="btn sm pri">Save</button></div></form>`;
+  $("#fe-form").onsubmit=async ev=>{ ev.preventDefault(); const fd=new FormData(ev.target); const patch={title:fd.get("title").trim(),notes:fd.get("notes").trim()||null}; if(vaultDoc) patch.category=fd.get("category")||null;
+    const {error}=await sb.from("attachments").update(patch).eq("id",f.id); if(error){ toast("Couldn't save: "+error.message); return; } Object.assign(f,patch); toast("Saved"); openFile(f.id); refreshMediaPanels(); scheduleRender(); };
+}
+async function deleteFile(f,btn){
+  if(btn.dataset.armed!=="1"){ btn.dataset.armed="1"; btn.textContent="Click again to delete"; return; }
+  const paths=[f.orig_path,...(f.has_thumb?[pvPath(f,"thumb.jpg")]:[]),...Array.from({length:f.preview_pages||0},(_,i)=>pvPath(f,`p${i+1}.jpg`)),...(f.preview_video?[pvPath(f,f.preview_video)]:[])];
+  const {error}=await sb.from("attachments").delete().eq("id",f.id); if(error){ toast("Couldn't delete: "+error.message); return; }
+  sb.storage.from("vault").remove(paths).catch(()=>{});
+  FILES.list=FILES.list.filter(x=>x.id!==f.id); closeBox2(); toast("Deleted"); refreshMediaPanels(); scheduleRender();
+}
+
+/* ---- Company document vault page ---- */
+function vaultUpload(preset={}){
+  if(FILES.missing){ toast("Run 09-files-and-vault.sql in Supabase first"); return; }
+  const box=ensureBox2(); const certs=st.certificates.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+  box.innerHTML=`<div class="scrim modal-scrim" id="scrim2"><form class="modal" id="vu-form" style="width:min(620px,100%)"><div class="ph"><h2>Add to the document vault</h2><button type="button" class="btn ghost" data-close2>Close</button></div>
+   <div class="form">
+    <label class="full">What is it?<select name="link" id="vu-link"><option value="company">A company document (not tracked as a certificate)</option>${certs.length?`<optgroup label="Scan or copy of a certificate / registration">${certs.map(c=>`<option value="cert:${c.id}" ${preset.cert===c.id?"selected":""}>${esc(c.name)}${c.expiresOn?" · valid until "+esc(fmtDate(c.expiresOn)):""}</option>`).join("")}</optgroup>`:""}</select>
+     <small class="fhint">Numbers, status and expiry dates stay on the certificate under <a href="#certificates">Certificates</a>, so reminders keep working. Add a new one there first if it isn't in the list.</small></label>
+    <label id="vu-cat">Category<select name="category">${docCats().map(c=>`<option ${c===(preset.category||"")?"selected":""}>${esc(c)}</option>`).join("")}</select></label>
+    <label>Title<input name="title" placeholder="Uses the file name if empty"></label>
+    <label class="full">Notes<textarea name="notes" style="min-height:48px" placeholder="e.g. Issued by DGFT Mumbai. Original kept in the office file."></textarea></label>
+    <label class="full">Files<input type="file" name="files" multiple required accept="image/*,video/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx"></label>
+    <p class="full muted" style="margin:0;font-size:.8rem">The team sees a watermarked copy. Only admins and managers can download the original or send it as an expiring link. Scans are best uploaded as PDF or photos so everyone can read them.</p>
+    <div class="full row"><button class="btn pri" id="vu-go">Upload</button><span class="muted" id="vu-msg"></span></div></div></form></div>`;
+  const sync=()=>{ $("#vu-cat").hidden=$("#vu-link").value!=="company"; }; $("#vu-link").onchange=sync; sync();
+  $("#scrim2").onclick=ev=>{ if(ev.target.id==="scrim2"||ev.target.closest("[data-close2]")) closeBox2(); };
+  $("#vu-form").onsubmit=async ev=>{ ev.preventDefault(); const fm=ev.target; const link=fm.elements.link.value; const files=fm.elements.files.files; if(!files.length) return;
+    $("#vu-go").disabled=true; const cert=link.startsWith("cert:")?link.slice(5):null;
+    const n=await uploadFiles(cert?"certificates":"company",cert,files,{title:fm.elements.title.value.trim(),category:cert?(byId("certificates",cert)?.kind||"Certification"):fm.elements.category.value,notes:fm.elements.notes.value.trim()},t=>{ const m=$("#vu-msg"); if(m) m.textContent=t; });
+    if(n) closeBox2(); else { const b=$("#vu-go"); if(b) b.disabled=false; } };
+}
+function certFilesCell(c){ const L=filesFor("certificates",c.id);
+  return `<div class="row" style="gap:6px;flex-wrap:nowrap">${L.length?`<button type="button" class="btn sm ghost" data-fview="${L[0].id}" title="${esc(L[0].title)}">${svgI("file")} ${L.length>1?L.length+" files":"View"}</button>`:""}${FILES.missing?"":addBtn("certificates",c.id,L.length?"+":"Add scan","btn sm ghost")}</div>`; }
+VIEWS.vault=()=>{
+  const f=ui.vaultF||"certs", q=(ui.vaultQ||"").toLowerCase(); const all=FILES.list; const match=x=>!q||[x.title,x.file_name,x.category,x.notes].some(v=>String(v||"").toLowerCase().includes(q));
+  const certs=st.certificates.slice().sort((a,b)=>(a.kind||"").localeCompare(b.kind||"")||(a.name||"").localeCompare(b.name||""));
+  const company=all.filter(x=>x.entity==="company"&&match(x)), recs=all.filter(x=>!["company","certificates"].includes(x.entity)&&match(x));
+  const noFile=certs.filter(c=>!lkMeta("cert_status",c.status).closed&&!filesFor("certificates",c.id).length);
+  const k=(l,v,s)=>`<div><span>${l}</span><b class="num">${v}</b>${s?`<small class="muted">${s}</small>`:""}</div>`;
+  const byCat={}; company.forEach(x=>{ const c=x.category||"Other"; (byCat[c]=byCat[c]||[]).push(x); });
+  const certRows=certs.filter(c=>!q||[c.name,c.number,c.authority,...filesFor("certificates",c.id).map(x=>x.title)].some(v=>String(v||"").toLowerCase().includes(q)));
+  return `<div class="head"><div><h1>Document vault</h1><p>Company certificates, licences and registrations (IEC, GST LUT, FSSAI, APEDA, Spices Board and more) in one place. Everyone in the team can view them with a watermark; only admins and managers can download originals or share them as expiring links.</p></div>
+   <button class="btn pri" data-vup="1">Upload document</button></div>
+  ${missingFiles()}
+  <div class="mini-kpis">${k("Documents",all.filter(x=>x.entity==="company"||x.entity==="certificates").length)}${k("Certificates with a scan",certs.length-certs.filter(c=>!filesFor("certificates",c.id).length).length,"of "+certs.length)}${k("Missing a scan",noFile.length)}${k("Expiring in 60 days",certs.filter(certExpiring).length)}${k("Files on records",all.filter(x=>!["company","certificates"].includes(x.entity)).length,"buyers, suppliers, enquiries")}</div>
+  <div class="row" style="margin-bottom:12px"><span class="seg">${[["certs","Certificates & licences"],["company","Company documents"],["records","Files on records"]].map(([x,l])=>`<button data-vaultf="${x}" class="${f===x?"on":""}">${l}</button>`).join("")}</span>
+   <input id="vault-q" type="search" placeholder="Search documents" value="${esc(ui.vaultQ||"")}" style="max-width:260px"></div>
+  ${f==="certs"?(certRows.length?`<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>Certificate / registration</th><th>Number</th><th>Status</th><th>Valid until</th><th>Files</th></tr></thead><tbody>
+    ${certRows.map(c=>{ const L=filesFor("certificates",c.id); return `<tr><td><b>${esc(c.name)}</b><div class="sub">${esc([c.kind,c.authority].filter(Boolean).join(" · "))}</div></td><td class="mono">${esc(c.number||"")}</td><td>${stPill("cert_status",c.status)}</td>
+     <td>${c.expiresOn?`<span class="pill ${certExpiring(c)?(c.expiresOn<today()?"bad":"warn"):""}">${fmtDate(c.expiresOn)}</span>`:""}</td>
+     <td>${L.length?`<div class="fgrid sm">${L.map(fileTile).join("")}</div>`:`<span class="pill warn">No scan yet</span>`} ${FILES.missing?"":addBtn("certificates",c.id,L.length?"Add another":"Add scan","btn sm ghost")}</td></tr>`; }).join("")}</tbody></table></div>
+    <p class="muted" style="margin:10px 0 0;font-size:.8rem">Status, numbers and expiry reminders come from <a href="#certificates">Certificates</a>. Add a missing licence there (for example APEDA RCMC), then attach its scan here.</p></div>`
+    :`<div class="panel"><div class="empty"><b>No certificates yet</b>Add your IEC, GST LUT, FSSAI, APEDA and Spices Board registrations under <a href="#certificates">Certificates</a>, then attach the scans here.</div></div>`)
+  :f==="company"?(Object.keys(byCat).length?docCats().concat(Object.keys(byCat).filter(c=>!docCats().includes(c))).filter(c=>byCat[c]).map(c=>`<div class="panel"><h2>${esc(c)} <span class="muted num">${byCat[c].length}</span></h2><div class="fgrid">${byCat[c].map(fileTile).join("")}</div></div>`).join("")
+    :`<div class="panel"><div class="empty"><b>${q?"Nothing matches":"No company documents yet"}</b>Upload your incorporation papers, PAN, GST certificate, bank letters, insurance policies and product sheets.</div></div>`)
+  :(recs.length?`<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>File</th><th>On</th><th>Added</th><th></th></tr></thead><tbody>${recs.map(x=>`<tr><td><b>${esc(x.title)}</b><div class="sub">${esc([x.kind==="photo"?"Photo":x.kind==="video"?"Video":fExt(x.file_name).toUpperCase(),fmtSize(x.size)].filter(Boolean).join(" · "))}</div></td><td>${recordLink(x)}</td><td>${esc(personName(x.created_by))}<div class="sub">${x.created_at?fmtDate(dOf(x.created_at)):""}</div></td><td><button class="btn sm" data-fview="${x.id}">View</button></td></tr>`).join("")}</tbody></table></div></div>`
+    :`<div class="panel"><div class="empty"><b>${q?"Nothing matches":"No files on records yet"}</b>Open a buyer, supplier, product or enquiry to add photos, videos and files.</div></div>`)}`;
+};
+// Certificates page: the File column shows the vault scans
+{ const _vc=VIEWS.certificates; VIEWS.certificates=()=>{ const h=_vc(); const box=document.createElement("div"); box.innerHTML=h;
+  box.querySelectorAll("tr[data-edit^='certificates:']").forEach(tr=>{ const id=tr.dataset.edit.split(":")[1]; const c=byId("certificates",id); const cells=tr.children; if(c&&cells[5]) cells[5].innerHTML=certFilesCell(c)+(safeUrl(c.link)?` <a href="${esc(c.link)}" target="_blank" rel="noopener">Link</a>`:""); });
+  return box.innerHTML; }; }
+
+/* ---- Events ---- */
+document.addEventListener("click",ev=>{
+  const t=ev.target; if(!(t instanceof Element)) return;
+  if(t.closest("[data-fadd-l]")){ ev.stopPropagation(); return; }
+  const v=t.closest("[data-fview]"); if(v){ ev.preventDefault(); ev.stopPropagation(); openFile(v.dataset.fview); return; }
+  const dl=t.closest("[data-fdl]"); if(dl){ ev.preventDefault(); const f=FILES.list.find(x=>x.id===dl.dataset.fdl); if(f) downloadOriginal(f); return; }
+  const sh=t.closest("[data-fshare]"); if(sh){ ev.preventDefault(); const f=FILES.list.find(x=>x.id===sh.dataset.fshare); if(f) shareForm(f); return; }
+  const fe=t.closest("[data-fedit]"); if(fe){ ev.preventDefault(); const f=FILES.list.find(x=>x.id===fe.dataset.fedit); if(f) editFileForm(f); return; }
+  const fd=t.closest("[data-fdel]"); if(fd){ ev.preventDefault(); const f=FILES.list.find(x=>x.id===fd.dataset.fdel); if(f) deleteFile(f,fd); return; }
+  const rc=t.closest("[data-frec]"); if(rc){ ev.preventDefault(); ev.stopPropagation(); const [e,id]=rc.dataset.frec.split(":"); closeBox2(); if(e==="enquiries") openEnquiry(id); else if(FILE_ENT[e]) openForm(e,id); return; }
+  const vu=t.closest("[data-vup]"); if(vu){ ev.preventDefault(); vaultUpload(); return; }
+  const vf=t.closest("[data-vaultf]"); if(vf){ ui.vaultF=vf.dataset.vaultf; render(); return; }
+},true);
+document.addEventListener("change",async ev=>{
+  const inp=ev.target.closest?.("input[data-fadd]"); if(!inp||!inp.files?.length) return;
+  const [ent,id]=inp.dataset.fadd.split(":"); const files=[...inp.files]; inp.value="";
+  const panel=inp.closest("[data-media]"); const prog=panel?.querySelector(".fprog");
+  const say=t=>{ if(prog&&prog.isConnected){ prog.hidden=!t; prog.textContent=t; } else if(t) toast(t); };
+  await uploadFiles(ent,id||null,files,ent==="certificates"?{category:byId("certificates",id)?.kind||"Certification"}:{},say);
+});
+document.addEventListener("input",ev=>{ if(ev.target.id!=="vault-q") return; ui.vaultQ=ev.target.value; clearTimeout(ui._vq); ui._vq=setTimeout(()=>{ const pos=ev.target.selectionStart; render(); const q=$("#vault-q"); if(q){ q.focus(); try{ q.setSelectionRange(pos,pos); }catch(_){} } },250); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") setTimeout(()=>{ if(!$("#overlay")?.innerHTML&&!$("#overlay2")?.innerHTML) document.body.style.overflow=""; },0); });
+
+// Navigation
+NAV.splice(NAV.findIndex(n=>n[1]==="certificates")+1,0,["","vault","Document vault"]);
+NAV_ICON.vault="lock"; DSI.lock='<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>';
+MODULES.find(m=>m[0]==="Plan")?.[2].push("vault"); DRAWER.find(d=>d[0]==="Plan")?.[1].push("vault");
+{ const _c2=counts; counts=function(){ const c=_c2(); c.vault=FILES.missing?0:st.certificates.filter(x=>!lkMeta("cert_status",x.status).closed&&lkMeta("cert_status",x.status).good&&!filesFor("certificates",x.id).length).length; return c; }; }
+LIST_DEFS.push(["Plan","doc_category","Document vault categories",[]]);
+
 let started=false;
 async function start(session){
   if(started) return; started=true; myId=session.user.id; $("#login").hidden=true;
   db=true; await Promise.all([loadLookups(),loadPrefs()]); await Promise.all([loadAll(),loadFeed()]);
   if(!me||me.active===false){ showNoAccess(session.user.email); return; }
-  subscribe(); loadTrade(); if(isAdmin()) loadInvites();
+  subscribe(); filesInit(); loadTrade(); if(isAdmin()) loadInvites();
   if(askPw){ askPw=false; setTimeout(()=>{ openPasswordForm(); toast("Welcome. Choose a password now, or close this and sign in with an emailed code each time."); },400); }
 }
 (async()=>{
