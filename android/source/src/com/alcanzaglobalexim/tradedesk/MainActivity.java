@@ -1,6 +1,7 @@
 package com.alcanzaglobalexim.tradedesk;
 
 import android.app.Activity;
+import android.app.DownloadManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -69,6 +70,12 @@ public class MainActivity extends Activity {
                 Intent i = new Intent(Intent.ACTION_GET_CONTENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
                 i.setType("*/*");
+                // Photos, videos and documents for the vault: several at once, filtered to what the page accepts
+                if (p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                String[] types = p.getAcceptTypes();
+                java.util.ArrayList<String> mimes = new java.util.ArrayList<String>();
+                if (types != null) for (String t : types) for (String one : t.split(",")) { one = one.trim(); if (one.contains("/")) mimes.add(one); }
+                if (!mimes.isEmpty()) i.putExtra(Intent.EXTRA_MIME_TYPES, mimes.toArray(new String[0]));
                 try { startActivityForResult(Intent.createChooser(i, "Choose a file"), FILE_PICK); }
                 catch (Exception e) { pendingUpload = null; return false; }
                 return true;
@@ -113,8 +120,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         if (req == FILE_PICK && pendingUpload != null) {
-            Uri u = (res == RESULT_OK && data != null) ? data.getData() : null;
-            pendingUpload.onReceiveValue(u == null ? null : new Uri[]{u});
+            Uri[] picked = null;
+            if (res == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    picked = new Uri[n];
+                    for (int k = 0; k < n; k++) picked[k] = data.getClipData().getItemAt(k).getUri();
+                } else if (data.getData() != null) picked = new Uri[]{data.getData()};
+            }
+            pendingUpload.onReceiveValue(picked);
             pendingUpload = null;
             return;
         }
@@ -162,6 +176,27 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Downloads an original file from the document vault (admins and managers only; the link is short-lived). */
+        @JavascriptInterface
+        public void download(final String url, final String name, final String mime) {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                String safe = name.replaceAll("[^A-Za-z0-9._ -]", "_");
+                try {
+                    if (!url.startsWith("https://")) return;
+                    DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+                    r.setTitle(safe);
+                    r.setDescription("Alcanza Trade Desk");
+                    if (mime != null && mime.length() > 0) r.setMimeType(mime);
+                    r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    if (Build.VERSION.SDK_INT >= 29) r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Alcanza/" + safe);
+                    else r.setDestinationInExternalFilesDir(MainActivity.this, Environment.DIRECTORY_DOWNLOADS, safe);
+                    ((DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(r);
+                } catch (Exception e) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))); } catch (Exception ignored) { }
+                }
+            } });
+        }
+
         @JavascriptInterface
         public void print() {
             runOnUiThread(new Runnable() { @Override public void run() {
@@ -178,7 +213,7 @@ public class MainActivity extends Activity {
                 i.setType("text/plain");
                 i.putExtra(Intent.EXTRA_SUBJECT, title);
                 i.putExtra(Intent.EXTRA_TEXT, text);
-                try { startActivity(Intent.createChooser(i, "Send quote")); } catch (Exception ignored) { }
+                try { startActivity(Intent.createChooser(i, title != null && title.startsWith("Quotation") ? "Send quote" : "Share")); } catch (Exception ignored) { }
             } });
         }
 

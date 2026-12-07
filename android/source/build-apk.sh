@@ -5,7 +5,7 @@ set -e
 export PATH="$PATH:/usr/lib/android-sdk/build-tools/debian"
 V=$1; VC=$2; AJ=$3; KS=$4; PWF=$5; HERE=$(cd "$(dirname "$0")" && pwd); WEB=$HERE/../../supabase
 cd "$HERE"; rm -rf build assets; mkdir -p build/gen build/obj assets/vendor
-cp "$WEB/index.html" "$WEB/config.js" "$WEB/favicon.ico" assets/; cp "$WEB/vendor/supabase.js" "$WEB/vendor/xlsx.full.min.js" assets/vendor/
+cp "$WEB/index.html" "$WEB/config.js" "$WEB/favicon.ico" assets/; cp "$WEB/vendor/supabase.js" "$WEB/vendor/xlsx.full.min.js" "$WEB/vendor/pdf.min.js" "$WEB/vendor/pdf.worker.min.js" assets/vendor/
 sed -i "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"$VC\"/; s/android:versionName=\"[^\"]*\"/android:versionName=\"$V\"/" AndroidManifest.xml
 sed -i "s/VERSION = \"[^\"]*\"/VERSION = \"$V\"/" src/com/alcanzaglobalexim/tradedesk/BuildInfo.java
 aapt2 compile --dir res -o build/res.zip
