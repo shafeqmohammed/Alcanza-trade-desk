@@ -814,6 +814,13 @@ select[multiple]{height:auto;padding:4px}
 .ms-row{align-items:center;gap:12px}.ms-row .grow b{font-weight:600}.ms-row.done .grow b{text-decoration:line-through;color:var(--text-tertiary)}
 .ms-chk{display:grid;place-items:center;flex:none}.ms-chk input{width:20px;height:20px;accent-color:var(--action-primary);cursor:pointer}
 .ms-row>.row{flex-wrap:nowrap}
+.ship-ph{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--text-tertiary);margin:16px 0 2px}
+.ship-step{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--border-subtle,var(--bg-muted))}.ship-step .grow{min-width:0}
+.ship-dot{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--text-tertiary);opacity:.5;display:grid;place-items:center;font-size:.8rem;font-weight:700;margin-top:2px}
+.ship-step.done .ship-dot{background:var(--status-success);border-color:var(--status-success);color:#fff;opacity:1}
+.ship-step.next .ship-dot{opacity:1;border-color:var(--action-primary)}.ship-step.done .grow>.ph b{font-weight:600}
+.ship-step .fgrid{margin-top:8px}.ship-form{background:var(--bg-muted);padding:10px;border-radius:10px}
+
 .m-list>.li.ms-row{flex-direction:row;align-items:center;gap:12px}
 .m-card.m-sug{padding:14px 16px}
 @media (max-width:820px){.plan-sum{grid-template-columns:minmax(0,1fr)!important;gap:10px}.ms-row{flex-wrap:nowrap!important}.ms-row>.row{flex:none!important;flex-direction:column;align-items:flex-end;gap:4px}.ms-row .grow{flex:1 1 0!important}.mini-kpis small{font:var(--text-small)}}
@@ -1027,7 +1034,7 @@ const S = {
 S.studies={label:"Market studies",one:"study",title:r=>r.title||"Market study",fields:[]};
 /* v1.7: samples, certificates & registrations, export plan milestones */
 const SAMPLE_STATUS=[], LAB_RESULT=[], CERT_STATUS=[], CERT_KIND=[], MS_STATUS=[];
-const NEW_COLLS=["samples","certificates","milestones"]; let planMissing=false;
+const NEW_COLLS=["samples","certificates","milestones"]; let planMissing=false, shipMissing=false;
 const isTrue=v=>v===true||v==="true"||v==="yes";
 S.samples={label:"Samples",one:"sample",title:r=>[byId("products",r.productId)?.name||r.product||"Sample",r.grade].filter(Boolean).join(" · "),fields:[
   ["_s1","Sample","section"],
@@ -1057,6 +1064,21 @@ S.milestones={label:"Milestones",one:"milestone",title:r=>r.title||"Milestone",f
   ["status","Status","select",{opts:()=>MS_STATUS}],["start","Starts","date"],["due","Due","date",{req:1}],
   ["gate","Go / no-go gate","select",{opts:[["","No"],["true","Yes: later steps depend on it"]]}],["assignedTo","Owner","person"],
   ["enquiryId","Linked enquiry","ref",{coll:"enquiries"}],["notes","Notes","textarea",{full:1}]]};
+S.shipments={label:"Shipments",one:"shipment",title:r=>r.ref||[byId("buyers",r.buyerId)?.company,byId("products",r.productId)?.name].filter(Boolean).join(" · ")||"Shipment",fields:[
+  ["_s1","Order","section"],
+  ["ref","Shipment ref.","text",{req:1,ph:"SHP-2027-001"}],["enquiryId","Order / enquiry","ref",{coll:"enquiries"}],
+  ["buyerId","Customer","ref",{coll:"buyers"}],["productId","Product","ref",{coll:"products"}],["supplierId","Supplier","ref",{coll:"suppliers"}],
+  ["qty","Quantity","number"],["unit","Unit","select",{opts:()=>["",...UNITS]}],["value","Order value","number"],["currency","Currency","select",{opts:()=>["",...CURRENCIES]}],
+  ["incoterm","Incoterm","select",{opts:()=>["",...INCOTERMS]}],["payment","Payment terms","select",{opts:()=>["",...PAY_TERMS]}],["assignedTo","Handled by","person"],
+  ["_s2","Container and vessel","section"],
+  ["mode","Mode","select",{opts:["Sea FCL","Sea LCL","Air","Road"]}],["containerType","Container","select",{opts:()=>["",...CONTAINERS.map(c=>c[0])]}],
+  ["containerNo","Container no.","text",{ph:"MSKU 123456 7"}],["sealNo","Seal no.","text"],["bookingNo","Booking no.","text"],["blNo","Bill of lading / AWB no.","text"],
+  ["shippingLine","Shipping line / airline","text"],["vessel","Vessel / flight","text"],["voyage","Voyage no.","text"],
+  ["forwarder","Freight forwarder","text"],["cha","Customs broker (CHA)","text"],["destAgent","Destination clearing agent","text"],
+  ["_s3","Route and dates","section"],
+  ["pol","Port of loading","text",{ph:"Cochin, Chennai, Krishnapatnam"}],["pod","Port of discharge","text",{ph:"Jebel Ali, Khor Fakkan"}],
+  ["finalPlace","Final delivery place","text",{ph:"Customer warehouse, Al Quoz"}],["etd","ETD (sails)","date"],["eta","ETA (arrives)","date"],
+  ["trackUrl","Carrier tracking link","text",{full:1,ph:"https://"}],["notes","Notes","textarea",{full:1}]]};
 const COLLS = Object.keys(S);
 
 /* ============ State & storage ============ */
@@ -2327,8 +2349,8 @@ function openPasswordForm(){
 async function loadAll(){
   const res=await Promise.all([...COLLS.map(c=>sb.from(c).select("*")),loadProfiles(),sb.from("web_enquiries").select("*").order("created_at",{ascending:false}).limit(300)]);
   const gone=e=>e&&/does not exist|schema cache|42P01|PGRST205/i.test((e.message||"")+" "+(e.code||""));
-  planMissing=NEW_COLLS.some(c=>gone(res[COLLS.indexOf(c)]?.error));
-  const bad=res.find((r,i)=>r.error&&!(i<COLLS.length&&NEW_COLLS.includes(COLLS[i])&&gone(r.error))); if(bad) toast("Couldn't load data: "+bad.error.message);
+  planMissing=NEW_COLLS.some(c=>gone(res[COLLS.indexOf(c)]?.error)); shipMissing=gone(res[COLLS.indexOf("shipments")]?.error);
+  const bad=res.find((r,i)=>r.error&&!(i<COLLS.length&&[...NEW_COLLS,"shipments"].includes(COLLS[i])&&gone(r.error))); if(bad) toast("Couldn't load data: "+bad.error.message);
   COLLS.forEach((c,i)=>{ st[c]=(res[i].data||[]).map(rowToRec); loaded.add(c); });
   team=res[COLLS.length].data||[]; team.forEach(p=>{ names[p.id]=p.full_name||p.email; }); me=team.find(p=>p.id===myId)||null;
   web=res[COLLS.length+1].data||[];
@@ -2512,7 +2534,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.8.1";
+const APP_VERSION="1.9.0";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
@@ -3301,6 +3323,134 @@ NAV_ICON.vault="lock"; DSI.lock='<rect x="4" y="11" width="16" height="10" rx="2
 MODULES.find(m=>m[0]==="Plan")?.[2].push("vault"); DRAWER.find(d=>d[0]==="Plan")?.[1].push("vault");
 { const _c2=counts; counts=function(){ const c=_c2(); c.vault=FILES.missing?0:st.certificates.filter(x=>!lkMeta("cert_status",x.status).closed&&lkMeta("cert_status",x.status).good&&!filesFor("certificates",x.id).length).length; return c; }; }
 LIST_DEFS.push(["Plan","doc_category","Document vault categories",[]]);
+LIST_DEFS.push(["Distribution","shipment_step","Shipment tracking steps",[["phase","Phase (group heading)","text"]],"label"]);
+
+/* ============ 1.9 Distribution: shipment tracking from order to customer ============ */
+const SHIP_STEPS_DEFAULT=[
+ ["po","Order confirmed (PO signed)","Order and payment"],["terms","Payment terms accepted","Order and payment"],["advance","Advance received or LC opened","Order and payment"],
+ ["procure","Goods bought from supplier","Procurement and packing"],["qc","Quality check and lab report","Procurement and packing"],["pack","Packed and labelled","Procurement and packing"],
+ ["booking","Container booked","Origin and export"],["stuffing","Goods loaded into container and sealed","Origin and export"],["to_port","Container reached the port (gate-in)","Origin and export"],
+ ["export_customs","Export customs cleared (shipping bill, LEO)","Origin and export"],["onboard","Loaded on vessel, sailed","Origin and export"],
+ ["docs","Documents sent (BL, invoice, packing list, phyto, COO)","Documents and money"],["balance","Balance payment received","Documents and money"],["bl_release","BL released to customer","Documents and money"],
+ ["arrived","Arrived at destination port","Destination and delivery"],["import_customs","Import customs cleared","Destination and delivery"],["dispatch","Out for delivery (trucking)","Destination and delivery"],
+ ["delivered","Delivered to customer","Destination and delivery"],["accepted","Customer accepted the goods (feedback, photos)","Destination and delivery"]];
+function shipSteps(){ const L=LL("shipment_step"); return L.length?L.map(r=>({k:r.value,t:r.label||r.value,ph:(r.meta||{}).phase||"Other"})):SHIP_STEPS_DEFAULT.map(([k,t,ph])=>({k,t,ph})); }
+const shipStepsOf=s=>s.steps&&typeof s.steps==="object"?s.steps:{};
+function shipState(s){ const S2=shipSteps(), d=shipStepsOf(s); const done=S2.filter(x=>d[x.k]?.done); const last=[...S2].reverse().find(x=>d[x.k]?.done); const next=S2.find(x=>!d[x.k]?.done);
+  return {steps:S2,done:done.length,total:S2.length,last,next,pct:S2.length?Math.round(done.length*100/S2.length):0,delivered:!!d.delivered?.done||!next}; }
+const shipLate=s=>{ const x=shipState(s); return !x.delivered&&s.eta&&s.eta<today()&&!shipStepsOf(s).arrived?.done; };
+const shipPhaseOf=s=>{ const x=shipState(s); return x.delivered?"Delivered":(x.next?.ph||"Delivered"); };
+function shipBar(s){ const x=shipState(s); return `<div class="pbar" title="${x.done} of ${x.total} steps"><i style="width:${x.pct}%"></i></div><div class="sub">${x.done}/${x.total} · ${esc(x.last?x.last.t:"Not started")}</div>`; }
+const shipMissingNote=()=>shipMissing?`<div class="banner">Shipment tracking needs one database step. Run <b>11-shipments.sql</b> in the Supabase SQL Editor, then reopen the app.</div>`:"";
+
+VIEWS.shipments=()=>{
+  const all=st.shipments.slice().sort((a,b)=>(b.etd||b.createdAt||"").localeCompare(a.etd||a.createdAt||""));
+  const f=ui.shipF||"active"; const phases=[...new Set(shipSteps().map(x=>x.ph))];
+  const rows=all.filter(s=>f==="all"?true:f==="active"?!shipState(s).delivered:f==="done"?shipState(s).delivered:f==="late"?shipLate(s):shipPhaseOf(s)===f);
+  const k=(l,v,x)=>`<div><span>${l}</span><b class="num">${v}</b>${x?`<small class="muted">${x}</small>`:""}</div>`;
+  const act=all.filter(s=>!shipState(s).delivered);
+  return `<div class="head"><div><h1>Shipments</h1><p>Track every confirmed order from payment terms to loading, port, customs and delivery, with photos at each step.</p></div><button class="btn pri" data-new="shipments">New shipment</button></div>
+  ${shipMissingNote()}
+  <div class="mini-kpis">${k("Active",act.length)}${k("At sea",act.filter(s=>shipStepsOf(s).onboard?.done&&!shipStepsOf(s).arrived?.done).length)}${k("In customs",act.filter(s=>(shipStepsOf(s).to_port?.done&&!shipStepsOf(s).export_customs?.done)||(shipStepsOf(s).arrived?.done&&!shipStepsOf(s).import_customs?.done)).length)}${k("ETA passed",all.filter(shipLate).length)}${k("Delivered",all.length-act.length)}</div>
+  <span class="seg" style="margin-bottom:12px;flex-wrap:wrap">${[["active","Active"],...phases.map(p=>[p,p]),["late","ETA passed"],["done","Delivered"],["all","All"]].map(([x,l])=>`<button data-shipf="${esc(x)}" class="${f===x?"on":""}">${esc(l)}</button>`).join("")}</span>
+  ${rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Shipment</th><th>Customer</th><th>Progress</th><th>Container / BL</th><th>Route</th><th>ETD / ETA</th><th></th></tr></thead><tbody>
+   ${rows.map(s=>{ const b=byId("buyers",s.buyerId), pr=byId("products",s.productId); return `<tr class="click" data-ship="${s.id}">
+    <td><b>${esc(S.shipments.title(s))}</b><div class="sub">${esc([pr?.name,s.qty?s.qty+" "+(s.unit||""):""].filter(Boolean).join(" · "))}</div></td>
+    <td>${esc(b?.company||"")}${b?.country?`<div class="sub">${esc(b.country)}</div>`:""}</td>
+    <td style="min-width:180px">${shipBar(s)}</td>
+    <td class="mono">${esc(s.containerNo||"")}<div class="sub mono">${esc(s.blNo||"")}</div></td>
+    <td>${esc([s.pol,s.pod].filter(Boolean).join(" → "))}${s.finalPlace?`<div class="sub">${esc(s.finalPlace)}</div>`:""}</td>
+    <td>${s.etd?fmtDate(s.etd):""}${s.eta?`<div class="sub">${shipLate(s)?'<span class="pill warn">ETA passed</span> ':""}${fmtDate(s.eta)}</div>`:""}</td>
+    <td><div class="row" style="flex-wrap:nowrap"><button class="btn sm" data-ship="${s.id}">Track</button><button class="btn sm ghost" data-edit="shipments:${s.id}">Edit</button></div></td></tr>`; }).join("")}</tbody></table></div>`
+   :`<div class="panel"><div class="empty"><b>No shipments here</b>When an order is confirmed, open it and press <b>Start shipment tracking</b>, or add a shipment here.</div></div>`}`;
+};
+
+function shipStepMedia(id,k){ const key=id+"~"+k, L=filesFor("shipments",key);
+  return `${L.length?`<div class="fgrid">${L.map(fileTile).join("")}</div>`:""}<div class="row" style="margin-top:6px">${isPhone()?`<label class="btn sm fadd" data-fadd-l>Camera<input type="file" hidden accept="image/*" capture="environment" data-fadd="shipments:${key}"></label>`:""}${addBtn("shipments",key,L.length?"Add more":"Add photos")}</div>`; }
+function openShipment(id){
+  const s=byId("shipments",id); if(!s) return; ui.openShip=id; const x=shipState(s), d=shipStepsOf(s), b=byId("buyers",s.buyerId), e=byId("enquiries",s.enquiryId);
+  let ph=""; const tl=x.steps.map(t=>{ const v=d[t.k]||{}; const head=t.ph!==ph?`<div class="ship-ph">${esc(t.ph)}</div>`:""; ph=t.ph; const isNext=x.next&&x.next.k===t.k; const open=ui.shipOpenStep===t.k||(isNext&&ui.shipOpenStep===undefined);
+   return `${head}<div class="ship-step ${v.done?"done":""} ${isNext?"next":""}" data-step="${t.k}">
+    <div class="ship-dot">${v.done?"✓":""}</div>
+    <div class="grow"><div class="ph" style="gap:8px"><div><b>${esc(t.t)}</b>${v.done?`<div class="sub">${[v.date?fmtDate(v.date):"",v.place,v.by?personName(v.by):""].filter(Boolean).map(esc).join(" · ")}</div>`:""}</div>
+      <button class="btn sm ${v.done?"ghost":isNext?"pri":""}" data-stoggle="${t.k}">${open?"Close":v.done?"Edit":"Update"}</button></div>
+     ${v.note?`<div class="sub" style="white-space:pre-wrap">${esc(v.note)}</div>`:""}
+     ${open?`<form class="form ship-form" data-sform="${t.k}" style="margin-top:8px">
+       <label>Date<input type="date" name="date" value="${esc(v.date||today())}"></label><label>Place<input name="place" value="${esc(v.place||"")}" placeholder="Guntur, Cochin port, Jebel Ali…"></label>
+       <label class="full">Note<textarea name="note" rows="2" placeholder="Container no., seal, customs ref., who received it…">${esc(v.note||"")}</textarea></label>
+       <div class="full row"><button class="btn pri" name="done" value="1">${v.done?"Save":"Mark done"}</button>${v.done?`<button class="btn ghost" name="done" value="0">Mark not done</button>`:""}</div></form>`:""}
+     <div data-smedia="${t.k}">${shipStepMedia(s.id,t.k)}</div></div></div>`; }).join("");
+  $("#overlay").innerHTML=`<div class="scrim" id="scrim"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Shipment">
+   <div class="ph"><div style="min-width:0"><div class="muted" style="font-size:.74rem;text-transform:uppercase;letter-spacing:.08em;font-weight:600">Shipment tracking</div><h1 style="margin-top:4px">${esc(S.shipments.title(s))}</h1></div>
+    <div class="row"><button class="btn" data-edit="shipments:${s.id}">Edit details</button><button class="btn ghost" data-close>Close</button></div></div>
+   ${shipMissingNote()}
+   <div class="panel"><div class="pbar" style="height:8px"><i style="width:${x.pct}%"></i></div>
+    <p style="margin:8px 0 12px"><b>${x.delivered?"Delivered":esc(x.next?.t||"")}</b> <span class="muted">${x.delivered?"":"is next"} · ${x.done} of ${x.total} steps done</span></p>
+    <dl class="dl">${b?`<dt>Customer</dt><dd>${esc(b.company)}</dd>`:""}${e?`<dt>Order</dt><dd><a href="#" data-shipenq="${e.id}">${esc(e.title)}</a></dd>`:""}
+     ${s.payment||s.incoterm?`<dt>Terms</dt><dd>${esc([s.incoterm,s.payment].filter(Boolean).join(" · "))}</dd>`:""}
+     ${s.containerNo||s.sealNo?`<dt>Container</dt><dd class="mono">${esc([s.containerType,s.containerNo,s.sealNo?"seal "+s.sealNo:""].filter(Boolean).join(" · "))}</dd>`:""}
+     ${s.blNo||s.vessel?`<dt>BL / vessel</dt><dd>${esc([s.blNo,s.shippingLine,s.vessel,s.voyage].filter(Boolean).join(" · "))}</dd>`:""}
+     ${s.pol||s.pod?`<dt>Route</dt><dd>${esc([s.pol,s.pod,s.finalPlace].filter(Boolean).join(" → "))}</dd>`:""}
+     ${s.etd||s.eta?`<dt>ETD / ETA</dt><dd>${s.etd?fmtDate(s.etd):"?"} → ${s.eta?fmtDate(s.eta):"?"}${shipLate(s)?' <span class="pill warn">ETA passed</span>':""}</dd>`:""}
+     ${s.forwarder||s.cha?`<dt>Agents</dt><dd>${esc([s.forwarder&&"Forwarder: "+s.forwarder,s.cha&&"CHA: "+s.cha,s.destAgent&&"Destination: "+s.destAgent].filter(Boolean).join(" · "))}</dd>`:""}
+     ${safeUrl(s.trackUrl)?`<dt>Tracking</dt><dd><a href="${esc(s.trackUrl)}" target="_blank" rel="noopener">Open carrier tracking</a></dd>`:""}</dl></div>
+   <div class="panel"><h2>Steps, from order to customer</h2><div class="ship-tl">${tl}</div></div>
+   <div class="panel media-panel" data-media="shipments:${s.id}">${mediaInner("shipments",s.id)}</div>
+  </aside></div>`;
+  bindOverlay();
+}
+function refreshShipment(){ const id=ui.openShip; if(id&&byId("shipments",id)&&$("#overlay .ship-tl")){ const y=$("#overlay .drawer")?.scrollTop; openShipment(id); const dr=$("#overlay .drawer"); if(dr&&y) dr.scrollTop=y; } }
+async function saveShipStep(id,k,v){ const s=byId("shipments",id); if(!s) return; const steps={...shipStepsOf(s)};
+  steps[k]=v.done?{done:true,date:v.date||today(),place:v.place||"",note:v.note||"",by:myId}:{...(steps[k]||{}),done:false,date:v.date||"",place:v.place||"",note:v.note||""};
+  const tmp={...s,steps}; const x=shipState(tmp); const upd={...strip(s),steps,status:x.last?.k||"",deliveredOn:steps.delivered?.done?steps.delivered.date:""};
+  await save("shipments",id,upd);
+  const e=byId("enquiries",s.enquiryId); const map={onboard:"shipped",docs:"docs",balance:"paid"};
+  if(e&&v.done&&map[k]&&STAGE_T[map[k]]){ const order=STAGES.map(z=>z.k); if(order.indexOf(map[k])>order.indexOf(e.stage||"enquiry")) await save("enquiries",e.id,{...strip(e),stage:map[k]}); }
+  toast(v.done?"Step saved":"Step reopened"); }
+function shipFromEnquiry(eid){ const e=byId("enquiries",eid); if(!e) return null; const n=st.shipments.length+1;
+  return {ref:`SHP-${today().slice(0,4)}-${String(n).padStart(3,"0")}`,enquiryId:e.id,buyerId:e.buyerId||"",productId:e.productId||"",supplierId:e.supplierId||"",qty:e.qty||"",unit:e.unit||"",
+   value:e.value||((+e.qty||0)*(+e.price||0))||"",currency:e.currency||"",incoterm:e.incoterm||"",payment:e.payment||"",pol:e.pol||"",pod:e.pod||"",assignedTo:e.assignedTo||myId,mode:"Sea FCL",
+   steps:{po:{done:true,date:today(),place:"",note:"Started from the order",by:myId}}}; }
+async function startShipment(eid){ const pre=shipFromEnquiry(eid); if(!pre) return; try{ const id=await save("shipments",null,{...pre,status:"po"}); closeOverlay(); ui.shipOpenStep=undefined; openShipment(id); toast("Shipment tracking started"); }catch(_){ if(shipMissing) toast("Run 11-shipments.sql in Supabase first."); } }
+
+document.addEventListener("click",async ev=>{
+  const t=ev.target;
+  const f=t.closest("[data-shipf]"); if(f){ ui.shipF=f.dataset.shipf; render(); return; }
+  const tg=t.closest("[data-stoggle]"); if(tg){ ev.preventDefault(); ui.shipOpenStep=tg.textContent.trim()==="Close"?null:tg.dataset.stoggle; refreshShipment(); return; }
+  const en=t.closest("[data-shipenq]"); if(en){ ev.preventDefault(); closeOverlay(); openEnquiry(en.dataset.shipenq); return; }
+  const so=t.closest("[data-shipopen]"); if(so){ ev.preventDefault(); ev.stopPropagation(); if(typeof closeBox2==="function") closeBox2(); closeOverlay(); ui.shipOpenStep=undefined; openShipment(so.dataset.shipopen); return; }
+  const st2=t.closest("[data-shipstart]"); if(st2){ ev.preventDefault(); startShipment(st2.dataset.shipstart); return; }
+  if(t.closest("[data-edit],[data-rdel],[data-fview],[data-fadd-l],form,input,select,textarea")) return;
+  const sh=t.closest("[data-ship]"); if(sh){ ev.preventDefault(); ui.shipOpenStep=undefined; openShipment(sh.dataset.ship); }
+});
+document.addEventListener("submit",async ev=>{
+  const fm=ev.target.closest?.("[data-sform]"); if(!fm) return; ev.preventDefault();
+  const done=(ev.submitter?.value??"1")==="1"; const fd=new FormData(fm); const btns=fm.querySelectorAll("button"); btns.forEach(b=>b.disabled=true);
+  try{ await saveShipStep(ui.openShip,fm.dataset.sform,{done,date:fd.get("date"),place:(fd.get("place")||"").trim(),note:(fd.get("note")||"").trim()}); ui.shipOpenStep=null; refreshShipment(); }catch(_){ btns.forEach(b=>b.disabled=false); }
+});
+
+// photos on steps, links from the vault
+FILE_ENT.shipments=["shipments","ref","Shipment"]; MEDIA_COLLS.push("shipments");
+{ const _rl=recordLink; recordLink=function(f){ if(f.entity!=="shipments") return _rl(f); const [sid,k]=String(f.entity_id||"").split("~"); const s=byId("shipments",sid); if(!s) return "Shipment";
+  const stp=k?shipSteps().find(x=>x.k===k):null; return `Shipment: <a href="#" data-shipopen="${esc(sid)}">${esc(S.shipments.title(s))}${stp?" · "+esc(stp.t):""}</a>`; }; }
+{ const _rmp=refreshMediaPanels; refreshMediaPanels=function(){ _rmp(); const id=ui.openShip; if(!id) return; document.querySelectorAll("[data-smedia]").forEach(el=>{ el.innerHTML=shipStepMedia(id,el.dataset.smedia); }); }; }
+{ const _rd3=refreshDrawer; refreshDrawer=function(){ _rd3(); const id=ui.openEnq, dyn=$("#dr-dyn"), e=byId("enquiries",id); if(!e||!dyn) return;
+  const wonK=LL("stage").filter(r=>(r.meta||{}).won).map(r=>r.value); const ordered=ORDER_STAGES.includes(e.stage)||wonK.includes(e.stage)||["shipped","docs","paid"].includes(e.stage);
+  const L=st.shipments.filter(s=>s.enquiryId===id); if(!ordered&&!L.length) return;
+  dyn.insertAdjacentHTML("afterbegin",`<div class="panel"><div class="ph"><h2>Shipment tracking</h2>${L.length?"":`<button class="btn pri" data-shipstart="${id}">Start shipment tracking</button>`}</div>
+   ${L.length?L.map(s=>`<div class="li click" data-ship="${s.id}" style="cursor:pointer"><div class="grow"><b>${esc(S.shipments.title(s))}</b>${shipBar(s)}</div><button class="btn sm" data-ship="${s.id}">Track</button></div>`).join("")
+    :`<p class="muted" style="margin:0;font-size:.84rem">The order is confirmed. Start tracking to follow payment, loading, port, customs and delivery, with photos at every step.</p>`}</div>`); }; }
+{ const _df=defaults; defaults=function(coll){ if(coll==="shipments") return {ref:`SHP-${today().slice(0,4)}-${String(st.shipments.length+1).padStart(3,"0")}`,mode:"Sea FCL",assignedTo:myId,steps:{}}; return _df(coll); }; }
+{ const _sr=scheduleRender; scheduleRender=function(){ _sr(); if(ui.openShip&&$("#overlay .ship-tl")&&!$("#overlay [data-sform]")&&!$("#mform")) setTimeout(refreshShipment,0); }; }
+{ const _co=closeOverlay; closeOverlay=function(){ _co(); ui.openShip=null; }; }
+
+// Navigation: new Distribution group
+NAV.splice(NAV.findIndex(n=>n[1]==="buyers"),0,["Distribution","shipments","Shipments"]);
+NAV_ICON.shipments="truck"; DSI.truck='<path d="M3 6h11v10H3z"/><path d="M14 9h4l3 3v4h-7z"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/>';
+MODULES.splice(MODULES.findIndex(m=>m[0]==="Contacts"),0,["Distribution","truck",["shipments"]]);
+DRAWER.splice(0,0,["Distribution",["shipments"]]);
+FAB.shipments=["shipments","New shipment"];
+{ const _c2=counts; counts=function(){ const c=_c2(); c.shipments=st.shipments.filter(shipLate).length; return c; }; }
 
 let started=false;
 async function start(session){
