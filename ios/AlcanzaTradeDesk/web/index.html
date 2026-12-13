@@ -1079,6 +1079,32 @@ S.shipments={label:"Shipments",one:"shipment",title:r=>r.ref||[byId("buyers",r.b
   ["pol","Port of loading","text",{ph:"Cochin, Chennai, Krishnapatnam"}],["pod","Port of discharge","text",{ph:"Jebel Ali, Khor Fakkan"}],
   ["finalPlace","Final delivery place","text",{ph:"Customer warehouse, Al Quoz"}],["etd","ETD (sails)","date"],["eta","ETA (arrives)","date"],
   ["trackUrl","Carrier tracking link","text",{full:1,ph:"https://"}],["notes","Notes","textarea",{full:1}]]};
+S.stock_items={label:"Stock items",one:"stock item",title:r=>[r.name,r.packSize].filter(Boolean).join(" · ")||"Item",fields:[
+  ["_s1","Item","section"],["name","Item name","text",{req:1,full:1,ph:"Kerala black pepper 500 g pouch"}],["sku","Code / barcode","text"],["category","Category","list",{opts:()=>[...new Set(st.stock_items.map(i=>i.category).filter(Boolean))]}],
+  ["unit","Sold by","select",{opts:["pcs","pack","box","carton","bag","kg","litre"]}],["packSize","Pack size","text",{ph:"500 g, 12 × 1 kg"}],
+  ["_s2","Prices","section"],["buyPrice","Buying price (per unit)","number",{hint:"Used until you record purchases. After that, the average purchase cost is used."}],["sellPrice","Selling price (per unit)","number"],
+  ["_s3","Stock","section"],["openingQty","Opening stock","number",{hint:"What you already have before you start recording purchases."}],["reorderLevel","Alert me when stock falls to","number"],
+  ["supplierId","Usual supplier","ref",{coll:"suppliers"}],["productId","Linked product","ref",{coll:"products"}],["notes","Notes","textarea",{full:1}]]};
+S.purchases={label:"Purchases",one:"purchase",title:r=>[byId("stock_items",r.itemId)?.name||"Purchase",r.date?fmtDate(r.date):""].filter(Boolean).join(" · "),fields:[
+  ["date","Date","date",{req:1}],["itemId","Item","ref",{coll:"stock_items",req:1}],["qty","Quantity","number",{req:1}],["unitCost","Cost per unit","number",{req:1}],
+  ["supplierId","Bought from","ref",{coll:"suppliers"}],["invoiceNo","Supplier bill no.","text"],["paidStatus","Payment","select",{opts:["Paid","On credit"]}],["paidOn","Paid on","date"],
+  ["notes","Notes","textarea",{full:1}]]};
+S.sales={label:"Sales",one:"sale",title:r=>[byId("shops",r.shopId)?.name||(r.kind&&r.kind!=="Sale"?r.kind:"Sale"),byId("stock_items",r.itemId)?.name].filter(Boolean).join(" · "),fields:[
+  ["date","Date","date",{req:1}],["kind","Type","select",{opts:[["Sale","Sale"],["Free / sample","Free / sample"],["Damaged / expired","Damaged / expired"]]}],
+  ["shopId","Shop / customer","ref",{coll:"shops"}],["itemId","Item","ref",{coll:"stock_items",req:1}],["qty","Quantity","number",{req:1}],["unitPrice","Selling price per unit","number"],
+  ["discount","Discount (total)","number"],["invoiceNo","Invoice no.","text"],["paid","Amount received","number",{hint:"Leave empty if the shop pays later."}],["dueDate","Payment due","date"],
+  ["assignedTo","Sold by","person"],["notes","Notes","textarea",{full:1}]]};
+S.shops={label:"Shops",one:"shop",title:r=>r.name||"Shop",fields:[
+  ["name","Shop / customer name","text",{req:1,full:1}],["type","Type","select",{opts:()=>shopTypes()}],["area","Area","text",{ph:"Deira, Al Qusais, Sharjah Industrial 2"}],
+  ["contact","Contact person","text"],["phone","Phone / WhatsApp","tel"],["creditDays","Credit days","number",{ph:"0 = cash"}],["address","Address","textarea",{full:1}],["notes","Notes","textarea",{full:1}]]};
+S.expenses={label:"Expenses",one:"expense",title:r=>[r.category||"Expense",r.paidTo].filter(Boolean).join(" · "),fields:[
+  ["date","Date","date",{req:1}],["category","Category","select",{req:1,opts:()=>["",...expCats()]}],["amount","Amount","number",{req:1}],
+  ["method","Paid by","select",{opts:["Cash","Card","Bank transfer","Cheque"]}],["paidTo","Paid to","text",{ph:"ENOC, driver, landlord"}],["assignedTo","Spent by","person"],
+  ["note","Note","textarea",{full:1}]]};
+{ const _df2=defaults; defaults=function(coll){ const t=today();
+  if(coll==="purchases") return {date:t,paidStatus:"Paid"}; if(coll==="sales") return {date:t,kind:"Sale",assignedTo:myId}; if(coll==="expenses") return {date:t,method:"Cash",assignedTo:myId};
+  if(coll==="stock_items") return {unit:"pcs"}; if(coll==="shops") return {type:shopTypes()[0],creditDays:0}; return _df2(coll); }; }
+
 const COLLS = Object.keys(S);
 
 /* ============ State & storage ============ */
@@ -2349,8 +2375,8 @@ function openPasswordForm(){
 async function loadAll(){
   const res=await Promise.all([...COLLS.map(c=>sb.from(c).select("*")),loadProfiles(),sb.from("web_enquiries").select("*").order("created_at",{ascending:false}).limit(300)]);
   const gone=e=>e&&/does not exist|schema cache|42P01|PGRST205/i.test((e.message||"")+" "+(e.code||""));
-  planMissing=NEW_COLLS.some(c=>gone(res[COLLS.indexOf(c)]?.error)); shipMissing=gone(res[COLLS.indexOf("shipments")]?.error);
-  const bad=res.find((r,i)=>r.error&&!(i<COLLS.length&&[...NEW_COLLS,"shipments"].includes(COLLS[i])&&gone(r.error))); if(bad) toast("Couldn't load data: "+bad.error.message);
+  planMissing=NEW_COLLS.some(c=>gone(res[COLLS.indexOf(c)]?.error)); shipMissing=gone(res[COLLS.indexOf("shipments")]?.error); localMissing=LOCAL_COLLS.some(c=>gone(res[COLLS.indexOf(c)]?.error));
+  const bad=res.find((r,i)=>r.error&&!(i<COLLS.length&&[...NEW_COLLS,"shipments",...LOCAL_COLLS].includes(COLLS[i])&&gone(r.error))); if(bad) toast("Couldn't load data: "+bad.error.message);
   COLLS.forEach((c,i)=>{ st[c]=(res[i].data||[]).map(rowToRec); loaded.add(c); });
   team=res[COLLS.length].data||[]; team.forEach(p=>{ names[p.id]=p.full_name||p.email; }); me=team.find(p=>p.id===myId)||null;
   web=res[COLLS.length+1].data||[];
@@ -2534,7 +2560,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.9.0";
+const APP_VERSION="1.10.0";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
@@ -3451,6 +3477,122 @@ MODULES.splice(MODULES.findIndex(m=>m[0]==="Contacts"),0,["Distribution","truck"
 DRAWER.splice(0,0,["Distribution",["shipments"]]);
 FAB.shipments=["shipments","New shipment"];
 { const _c2=counts; counts=function(){ const c=_c2(); c.shipments=st.shipments.filter(shipLate).length; return c; }; }
+
+/* ============ 1.10 Local trade: stock, purchases, sales to shops, profit and daily expenses ============ */
+const DCUR=()=>(SETTINGS.distribution&&SETTINGS.distribution.currency)||"AED";
+const dm=v=>DCUR()+" "+(Math.round((+v||0)*100)/100).toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:2});
+const pct=v=>isFinite(v)?(Math.round(v*10)/10)+"%":"–";
+const LOCAL_COLLS=["stock_items","purchases","sales","shops","expenses"]; let localMissing=false;
+const saleTotal=s=>Math.max(0,(+s.qty||0)*(+s.unitPrice||0)-(+s.discount||0));
+const isRealSale=s=>(s.kind||"Sale")==="Sale";
+const saleDue=s=>isRealSale(s)?Math.max(0,saleTotal(s)-(+s.paid||0)):0;
+function avgCost(itemId,upto){ const it=byId("stock_items",itemId); const P=st.purchases.filter(p=>p.itemId===itemId&&(!upto||!p.date||p.date<=upto));
+  const q=P.reduce((a,p)=>a+(+p.qty||0),0), c=P.reduce((a,p)=>a+(+p.qty||0)*(+p.unitCost||0),0); const oq=+it?.openingQty||0, ob=+it?.buyPrice||0;
+  return q+oq>0?(c+oq*ob)/(q+oq):ob; }
+function onHand(itemId){ const it=byId("stock_items",itemId); return (+it?.openingQty||0)+st.purchases.filter(p=>p.itemId===itemId).reduce((a,p)=>a+(+p.qty||0),0)-st.sales.filter(s=>s.itemId===itemId).reduce((a,s)=>a+(+s.qty||0),0); }
+const lowStock=it=>it.reorderLevel!==""&&it.reorderLevel!=null&&+it.reorderLevel>0&&onHand(it.id)<=+it.reorderLevel;
+const saleCost=s=>(+s.qty||0)*avgCost(s.itemId,s.date);
+function lRange(p){ const t=today(), y=t.slice(0,4), m=t.slice(0,7); if(p==="month") return [m+"-01",t]; if(p==="year") return [y+"-01-01",t];
+  if(p==="lastmonth"){ const d=new Date(t+"T00:00:00"); d.setDate(1); d.setMonth(d.getMonth()-1); const s=d.toISOString().slice(0,7); const e=new Date(d.getFullYear(),d.getMonth()+1,0); return [s+"-01",s+"-"+String(e.getDate()).padStart(2,"0")]; }
+  if(p==="today") return [t,t]; return ["0000","9999"]; }
+const inP=(d,[a,b])=>!!d&&d>=a&&d<=b;
+const LPERIODS=[["today","Today"],["month","This month"],["lastmonth","Last month"],["year","This year"],["all","All time"]];
+const periodSeg=(cur,attr)=>`<span class="seg" style="margin-bottom:12px;flex-wrap:wrap">${LPERIODS.map(([k,l])=>`<button ${attr}="${k}" class="${cur===k?"on":""}">${l}</button>`).join("")}</span>`;
+const localNote=()=>localMissing?`<div class="banner">Local trade needs one database step. Run <b>12-local-trade.sql</b> in the Supabase SQL Editor, then reopen the app.</div>`:"";
+const expCats=()=>{ const L=lv("expense_category"); return L.length?L:["Fuel","Vehicle repair","Salaries","Loading / labour","Rent","Packing material","Phone / internet","Utilities","Food / tea","Marketing","Licence / fees","Other"]; };
+const shopTypes=()=>{ const L=lv("shop_type"); return L.length?L:["Grocery / shop","Supermarket","Hypermarket","Restaurant / hotel","Wholesaler","Other"]; };
+const kpi=(l,v,x)=>`<div><span>${l}</span><b class="num">${v}</b>${x?`<small class="muted">${x}</small>`:""}</div>`;
+const rowBtns=(c,id)=>`<div class="row" style="flex-wrap:nowrap"><button class="btn sm ghost" data-edit="${c}:${id}">Edit</button><button class="btn sm ghost danger" data-rdel="${c}:${id}">Delete</button></div>`;
+
+/* ---- pages ---- */
+VIEWS.distro=()=>{
+  const p=ui.dP||"month", R=lRange(p); const sales=st.sales.filter(s=>inP(s.date,R)); const real=sales.filter(isRealSale);
+  const rev=real.reduce((a,s)=>a+saleTotal(s),0), cogs=real.reduce((a,s)=>a+saleCost(s),0), loss=sales.filter(s=>!isRealSale(s)).reduce((a,s)=>a+saleCost(s),0);
+  const exp=st.expenses.filter(e=>inP(e.date,R)).reduce((a,e)=>a+(+e.amount||0),0); const gp=rev-cogs, np=gp-loss-exp;
+  const stockVal=st.stock_items.reduce((a,i)=>a+Math.max(0,onHand(i.id))*avgCost(i.id),0); const due=st.sales.reduce((a,s)=>a+saleDue(s),0);
+  const byItem={}; real.forEach(s=>{ const k=s.itemId; const o=byItem[k]||(byItem[k]={q:0,r:0,c:0}); o.q+=+s.qty||0; o.r+=saleTotal(s); o.c+=saleCost(s); });
+  const items=Object.entries(byItem).sort((a,b)=>(b[1].r-b[1].c)-(a[1].r-a[1].c));
+  const byCat={}; st.expenses.filter(e=>inP(e.date,R)).forEach(e=>{ byCat[e.category||"Other"]=(byCat[e.category||"Other"]||0)+(+e.amount||0); }); const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+  const byShop={}; real.forEach(s=>{ const k=s.shopId||""; byShop[k]=(byShop[k]||0)+saleTotal(s); }); const shops=Object.entries(byShop).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const low=st.stock_items.filter(lowStock); const unpaid=st.sales.filter(s=>saleDue(s)>0).sort((a,b)=>(a.dueDate||a.date||"").localeCompare(b.dueDate||b.date||""));
+  return `<div class="head"><div><h1>Local trade</h1><p>Buying and selling to shops and supermarkets: stock, profit and daily expenses, in ${esc(DCUR())}.</p></div><div class="row"><button class="btn" data-new="expenses">Add expense</button><button class="btn" data-new="purchases">Stock in</button><button class="btn pri" data-new="sales">New sale</button></div></div>
+  ${localNote()}${periodSeg(p,"data-dp")}
+  <div class="mini-kpis">${kpi("Sales",dm(rev),real.length+" sales")}${kpi("Cost of goods sold",dm(cogs))}${kpi("Gross profit",dm(gp),rev?pct(gp*100/rev)+" margin":"")}${kpi("Expenses",dm(exp),loss?"plus "+dm(loss)+" free / damaged":"")}${kpi("Net profit",dm(np),np<0?"loss in this period":"after expenses").replace('<b class="num">',`<b class="num" style="color:var(${np<0?"--status-error":"--status-success"})">`)}</div>
+  <div class="mini-kpis">${kpi("Stock value now",dm(stockVal),st.stock_items.length+" items")}${kpi("To collect from shops",dm(due),unpaid.length+" unpaid")}${kpi("Low stock",low.length)}</div>
+  <div class="grid2">
+   <div class="panel"><h2>Profit by item</h2>${items.length?`<div class="tbl-wrap"><table><thead><tr><th>Item</th><th class="num">Sold</th><th class="num">Sales</th><th class="num">Cost</th><th class="num">Profit</th><th class="num">Margin</th></tr></thead><tbody>
+    ${items.map(([k,o])=>`<tr><td><b>${esc(byId("stock_items",k)?.name||"Item")}</b></td><td class="num">${o.q}</td><td class="num">${dm(o.r)}</td><td class="num">${dm(o.c)}</td><td class="num"><b>${dm(o.r-o.c)}</b></td><td class="num">${o.r?pct((o.r-o.c)*100/o.r):"–"}</td></tr>`).join("")}</tbody></table></div>`:`<p class="muted">No sales in this period.</p>`}</div>
+   <div class="panel"><h2>Expenses by category</h2>${cats.length?`<div class="list">${cats.map(([c,v])=>`<div class="li"><div class="grow"><b>${esc(c)}</b><div class="pbar"><i style="width:${Math.round(v*100/cats[0][1])}%;background:var(--status-warning,#d89b2b)"></i></div></div><b class="num">${dm(v)}</b></div>`).join("")}</div>`:`<p class="muted">No expenses in this period.</p>`}</div>
+   <div class="panel"><h2>Top shops</h2>${shops.length?`<div class="list">${shops.map(([k,v])=>`<div class="li"><div class="grow"><b>${esc(byId("shops",k)?.name||"Walk-in / no shop")}</b></div><b class="num">${dm(v)}</b></div>`).join("")}</div>`:`<p class="muted">No sales in this period.</p>`}</div>
+   <div class="panel"><h2>Needs attention</h2>${low.length||unpaid.length?`<div class="list">${low.map(i=>`<div class="li click" data-edit="stock_items:${i.id}"><div class="grow"><b>${esc(i.name)}</b><div class="sub">Only ${onHand(i.id)} ${esc(i.unit||"")} left</div></div><span class="pill warn">Low stock</span></div>`).join("")}
+    ${unpaid.slice(0,8).map(s=>`<div class="li"><div class="grow"><b>${esc(byId("shops",s.shopId)?.name||"Customer")}</b><div class="sub">${esc(byId("stock_items",s.itemId)?.name||"")} · ${fmtDate(s.date)}${s.dueDate?" · due "+fmtDate(s.dueDate):""}</div></div><span class="pill ${s.dueDate&&s.dueDate<today()?"bad":"warn"}">${dm(saleDue(s))} due</span><button class="btn sm" data-salepaid="${s.id}">Mark paid</button></div>`).join("")}</div>`:`<p class="muted">Nothing low on stock and nothing unpaid.</p>`}</div>
+  </div>`;
+};
+VIEWS.stock=()=>{
+  const q=(ui.stockQ||"").toLowerCase(); const rows=st.stock_items.filter(i=>!q||[i.name,i.sku,i.category].join(" ").toLowerCase().includes(q)).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+  const val=st.stock_items.reduce((a,i)=>a+Math.max(0,onHand(i.id))*avgCost(i.id),0);
+  return `<div class="head"><div><h1>Stock</h1><p>What you have, what it cost you, what you sell it for and the profit on each unit.</p></div><div class="row"><button class="btn" data-new="stock_items">Add item</button><button class="btn" data-new="purchases">Stock in</button><button class="btn pri" data-new="sales">New sale</button></div></div>
+  ${localNote()}
+  <div class="mini-kpis">${kpi("Items",st.stock_items.length)}${kpi("Stock value (at cost)",dm(val))}${kpi("Low stock",st.stock_items.filter(lowStock).length)}${kpi("Out of stock",st.stock_items.filter(i=>onHand(i.id)<=0).length)}</div>
+  ${rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Item</th><th class="num">In stock</th><th class="num">Avg. cost</th><th class="num">Selling price</th><th class="num">Profit / unit</th><th class="num">Stock value</th><th></th></tr></thead><tbody>
+   ${rows.map(i=>{ const h=onHand(i.id), c=avgCost(i.id), sp=+i.sellPrice||0; return `<tr class="click" data-edit="stock_items:${i.id}"><td><b>${esc(i.name)}</b><div class="sub">${esc([i.packSize,i.category,i.sku].filter(Boolean).join(" · "))}</div></td>
+    <td class="num"><b>${h}</b> ${esc(i.unit||"")}${h<=0?' <span class="pill bad">Out</span>':lowStock(i)?' <span class="pill warn">Low</span>':""}</td><td class="num">${dm(c)}</td><td class="num">${sp?dm(sp):""}</td>
+    <td class="num">${sp?`${dm(sp-c)}<div class="sub">${pct((sp-c)*100/sp)}</div>`:""}</td><td class="num">${dm(Math.max(0,h)*c)}</td><td>${rowBtns("stock_items",i.id)}</td></tr>`; }).join("")}</tbody></table></div>`
+  :`<div class="panel"><div class="empty"><b>No stock items yet</b>Add each product you buy and sell, with its buying and selling price. Then record stock in and sales.</div></div>`}`;
+};
+function listView(coll,{title,sub,btn,period,cols,row,empty,extraKpis}){ const p=ui["p_"+coll]||"month", R=lRange(p);
+  const rows=st[coll].filter(r=>inP(r.date,R)).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.createdAt||"").localeCompare(a.createdAt||""));
+  return `<div class="head"><div><h1>${title}</h1><p>${sub}</p></div><button class="btn pri" data-new="${coll}">${btn}</button></div>${localNote()}${periodSeg(p,`data-lp="${coll}" data-lpv`)}
+  ${extraKpis?extraKpis(rows):""}
+  ${rows.length?`<div class="tbl-wrap"><table><thead><tr>${cols.map(c=>`<th${/^num:/.test(c)?' class="num"':""}>${c.replace(/^num:/,"")}</th>`).join("")}<th></th></tr></thead><tbody>${rows.map(r=>`<tr class="click" data-edit="${coll}:${r.id}">${row(r)}<td>${rowBtns(coll,r.id)}</td></tr>`).join("")}</tbody></table></div>`
+  :`<div class="panel"><div class="empty"><b>Nothing in this period</b>${empty}</div></div>`}`; }
+VIEWS.sales=()=>listView("sales",{title:"Sales",sub:"Every sale to a shop or supermarket, with profit and what's still to collect.",btn:"New sale",cols:["Date","Shop","Item","num:Qty","num:Total","num:Profit","Payment"],
+  extraKpis:rows=>{ const real=rows.filter(isRealSale); const r=real.reduce((a,s)=>a+saleTotal(s),0), c=real.reduce((a,s)=>a+saleCost(s),0); return `<div class="mini-kpis">${kpi("Sales",dm(r))}${kpi("Profit",dm(r-c),r?pct((r-c)*100/r)+" margin":"")}${kpi("Still to collect",dm(rows.reduce((a,s)=>a+saleDue(s),0)))}</div>`; },
+  row:s=>{ const t=saleTotal(s), d=saleDue(s); return `<td>${fmtDate(s.date)}</td><td><b>${esc(byId("shops",s.shopId)?.name||(isRealSale(s)?"Walk-in":s.kind))}</b>${s.invoiceNo?`<div class="sub mono">${esc(s.invoiceNo)}</div>`:""}</td><td>${esc(byId("stock_items",s.itemId)?.name||"")}</td><td class="num">${s.qty||0}</td>
+   <td class="num">${isRealSale(s)?dm(t):`<span class="pill">${esc(s.kind)}</span>`}</td><td class="num">${isRealSale(s)?dm(t-saleCost(s)):`<span style="color:var(--status-error)">−${dm(saleCost(s))}</span>`}</td>
+   <td>${!isRealSale(s)?"":d>0?`<span class="pill ${s.dueDate&&s.dueDate<today()?"bad":"warn"}">${dm(d)} due</span> <button class="btn sm" data-salepaid="${s.id}">Paid</button>`:'<span class="pill ok">Paid</span>'}</td>`; },
+  empty:"Record each sale with the item, quantity and price. Leave “Amount received” empty when the shop pays later."});
+VIEWS.purchases=()=>listView("purchases",{title:"Stock in (purchases)",sub:"Everything you buy. Stock goes up and the average cost updates.",btn:"Stock in",cols:["Date","Item","Supplier","num:Qty","num:Cost / unit","num:Total","Payment"],
+  extraKpis:rows=>`<div class="mini-kpis">${kpi("Bought",dm(rows.reduce((a,p)=>a+(+p.qty||0)*(+p.unitCost||0),0)))}${kpi("On credit",dm(rows.filter(p=>p.paidStatus==="On credit").reduce((a,p)=>a+(+p.qty||0)*(+p.unitCost||0),0)))}</div>`,
+  row:p=>`<td>${fmtDate(p.date)}</td><td><b>${esc(byId("stock_items",p.itemId)?.name||"")}</b></td><td>${esc(byId("suppliers",p.supplierId)?.name||"")}${p.invoiceNo?`<div class="sub mono">${esc(p.invoiceNo)}</div>`:""}</td><td class="num">${p.qty||0}</td><td class="num">${dm(p.unitCost)}</td><td class="num">${dm((+p.qty||0)*(+p.unitCost||0))}</td><td>${p.paidStatus==="On credit"?'<span class="pill warn">On credit</span>':'<span class="pill ok">Paid</span>'}</td>`,
+  empty:"Record stock you buy: item, quantity and cost per unit."});
+VIEWS.expenses=()=>listView("expenses",{title:"Daily expenses",sub:"Fuel, salaries, rent, loading and every other cost of running the business. Add a photo of the receipt.",btn:"Add expense",cols:["Date","Category","Paid to","Paid by","num:Amount"],
+  extraKpis:rows=>{ const t=today(); return `<div class="mini-kpis">${kpi("Today",dm(st.expenses.filter(e=>e.date===t).reduce((a,e)=>a+(+e.amount||0),0)))}${kpi("This period",dm(rows.reduce((a,e)=>a+(+e.amount||0),0)),rows.length+" entries")}${kpi("This month",dm(st.expenses.filter(e=>inP(e.date,lRange("month"))).reduce((a,e)=>a+(+e.amount||0),0)))}</div>`; },
+  row:e=>`<td>${fmtDate(e.date)}</td><td><b>${esc(e.category||"")}</b>${e.note?`<div class="sub">${esc(e.note.slice(0,70))}</div>`:""}</td><td>${esc(e.paidTo||"")}</td><td>${esc(e.method||"")}${e.assignedTo?`<div class="sub">${esc(personName(e.assignedTo))}</div>`:""}</td><td class="num"><b>${dm(e.amount)}</b>${filesFor("expenses",e.id).length?'<div class="sub">📎 receipt</div>':""}</td>`,
+  empty:"Add each expense the day it happens, with a photo of the receipt."});
+VIEWS.shops=()=>{ const rows=st.shops.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+  return `<div class="head"><div><h1>Shops &amp; customers</h1><p>Shops, supermarkets and restaurants you sell to, with what they've bought and what they owe.</p></div><button class="btn pri" data-new="shops">Add shop</button></div>${localNote()}
+  ${rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Shop</th><th>Area</th><th>Contact</th><th class="num">Bought (all time)</th><th class="num">Owes</th><th></th></tr></thead><tbody>
+   ${rows.map(s=>{ const S2=st.sales.filter(x=>x.shopId===s.id&&isRealSale(x)); const owe=S2.reduce((a,x)=>a+saleDue(x),0); return `<tr class="click" data-edit="shops:${s.id}"><td><b>${esc(s.name)}</b><div class="sub">${esc(s.type||"")}${+s.creditDays?` · ${s.creditDays} days credit`:""}</div></td><td>${esc(s.area||"")}</td><td>${esc(s.contact||"")}<div class="sub mono">${esc(s.phone||"")}</div></td>
+    <td class="num">${dm(S2.reduce((a,x)=>a+saleTotal(x),0))}<div class="sub">${S2.length} sales</div></td><td class="num">${owe>0?`<span class="pill warn">${dm(owe)}</span>`:""}</td><td>${rowBtns("shops",s.id)}</td></tr>`; }).join("")}</tbody></table></div>`
+  :`<div class="panel"><div class="empty"><b>No shops yet</b>Add the shops and supermarkets you supply.</div></div>`}`; };
+
+document.addEventListener("click",async ev=>{ const t=ev.target;
+  const dp=t.closest("[data-dp]"); if(dp){ ui.dP=dp.dataset.dp; render(); return; }
+  const lp=t.closest("[data-lp]"); if(lp){ ui["p_"+lp.dataset.lp]=lp.dataset.lpv; render(); return; }
+  const sp=t.closest("[data-salepaid]"); if(sp){ ev.preventDefault(); ev.stopPropagation(); const s=byId("sales",sp.dataset.salepaid); if(!s) return; sp.disabled=true; try{ await save("sales",s.id,{...strip(s),paid:saleTotal(s),paidOn:today()}); toast("Marked paid"); }catch(_){ sp.disabled=false; } }
+},true);
+// sale and purchase forms: fill prices from the item; due date from the shop's credit days
+document.addEventListener("change",ev=>{ const f=ev.target.closest?.("#mform"); if(!f) return; const n=ev.target.name;
+  if(n==="itemId"){ const it=byId("stock_items",ev.target.value); if(!it) return; const up=f.querySelector('[name="unitPrice"]'), uc=f.querySelector('[name="unitCost"]');
+    if(up&&!up.value&&it.sellPrice) up.value=it.sellPrice; if(uc&&!uc.value) uc.value=it.buyPrice||(avgCost(it.id)?Math.round(avgCost(it.id)*100)/100:""); }
+  if(n==="shopId"||n==="date"){ const sh=byId("shops",f.querySelector('[name="shopId"]')?.value), dd=f.querySelector('[name="dueDate"]'), d=f.querySelector('[name="date"]')?.value;
+    if(sh&&dd&&d&&+sh.creditDays>0&&!dd.value){ const x=new Date(d+"T00:00:00"); x.setDate(x.getDate()+(+sh.creditDays)); dd.value=x.toISOString().slice(0,10); } }
+});
+
+FILE_ENT.expenses=["expenses","category","Expense"]; FILE_ENT.purchases=["purchases",null,"Purchase"]; FILE_ENT.stock_items=["stock_items","name","Stock item"];
+MEDIA_COLLS.push("expenses","purchases","stock_items");
+NAV.splice(NAV.findIndex(n=>n[1]==="buyers"),0,["Local trade","distro","Overview & profit"],["","stock","Stock"],["","sales","Sales"],["","purchases","Stock in"],["","shops","Shops"],["","expenses","Expenses"]);
+Object.assign(NAV_ICON,{distro:"store",stock:"boxes",sales:"cart",purchases:"boxin",shops:"shop",expenses:"wallet"});
+Object.assign(DSI,{store:'<path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/><path d="M3 9h18"/><path d="M9 20v-6h6v6"/>',
+ boxes:'<path d="M3 8l9-5 9 5-9 5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>',cart:'<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.5 12h12L22 7H6"/>',
+ boxin:'<path d="M4 9h16v11H4z"/><path d="M12 3v9"/><path d="m8.5 8.5 3.5 3.5 3.5-3.5"/>',shop:'<path d="M4 10v10h16V10"/><path d="M2 10l2-6h16l2 6z"/><path d="M10 20v-5h4v5"/>',
+ wallet:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><circle cx="16.5" cy="15" r="1.2"/>'});
+MODULES.splice(MODULES.findIndex(m=>m[0]==="Contacts"),0,["Local trade","store",["distro","stock","sales","purchases","shops","expenses"]]);
+DRAWER.splice(1,0,["Local trade",["distro","stock","sales","purchases","shops","expenses"]]);
+Object.assign(FAB,{distro:["sales","New sale"],stock:["stock_items","Add item"],sales:["sales","New sale"],purchases:["purchases","Stock in"],shops:["shops","Add shop"],expenses:["expenses","Add expense"]});
+{ const _c3=counts; counts=function(){ const c=_c3(); c.stock=st.stock_items.filter(lowStock).length; c.sales=st.sales.filter(s=>saleDue(s)>0&&s.dueDate&&s.dueDate<today()).length; return c; }; }
+LIST_DEFS.push(["Local trade","expense_category","Expense categories",[]],["Local trade","shop_type","Shop types",[]]);
 
 let started=false;
 async function start(session){
