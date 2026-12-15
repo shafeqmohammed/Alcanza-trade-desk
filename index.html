@@ -921,7 +921,7 @@ function applyLookups(){
   const stg=LL("stage"); fill(STAGES,stg.map(r=>({k:r.value,t:r.label||r.value})));
   reset(STAGE_T,Object.fromEntries(STAGES.map(s=>[s.k,s.t])));
   fill(ACTIVE,stg.filter(r=>m(r).open).map(r=>r.value)); fill(ORDER_STAGES,stg.filter(r=>m(r).order).map(r=>r.value));
-  const cur=LL("currency"); fill(CURRENCIES,cur.filter(r=>!m(r).hidden_in_forms).map(r=>r.value));
+  const cur=LL("currency"); fill(CURRENCIES,cur.filter(r=>!m(r).hidden_in_forms).map(r=>r.value).sort((a,b)=>(b==="INR")-(a==="INR")));
   reset(PEGS,Object.fromEntries(cur.filter(r=>+m(r).usd_peg).map(r=>[r.value,+m(r).usd_peg])));
   fill(FX_FREE,CURRENCIES.filter(c=>c!=="USD"&&c!=="INR"&&!PEGS[c]));
   fill(INCOTERMS,lv("incoterm")); fill(PAY_TERMS,lv("pay_term")); fill(UNITS,lv("unit")); fill(SOURCES,lv("source")); fill(PRIORITY,lv("priority"));
@@ -1340,7 +1340,7 @@ VIEWS.sourcing = ()=>{
     <form class="qrow" data-quote="${s.id}" style="margin-top:12px">
      <label class="muted" style="font-size:.74rem">Supplier<select name="supplierId" id="qs-${s.id}"><option value="">Choose supplier</option>${st.suppliers.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join("")}</select></label>
      <label class="muted" style="font-size:.74rem">Price<input name="price" id="qp-${s.id}" type="number" step="any" placeholder="0.00"></label>
-     <label class="muted" style="font-size:.74rem">Currency<select name="currency" id="qc-${s.id}">${CURRENCIES.slice(1,2).concat(CURRENCIES.filter(c=>c!=="INR")).map(c=>`<option>${c}</option>`).join("")}</select></label>
+     <label class="muted" style="font-size:.74rem">Currency<select name="currency" id="qc-${s.id}">${["INR",...CURRENCIES.filter(c=>c!=="INR")].map(c=>`<option>${c}</option>`).join("")}</select></label>
      <label class="muted" style="font-size:.74rem">Lead days<input name="leadDays" id="ql-${s.id}" type="number" placeholder="14"></label>
      <button class="btn">Add quote</button></form></div>`}).join(""):`<div class="panel"><div class="empty"><b>No sourcing requests</b>Start one here, or from an enquiry with Start sourcing.</div></div>`}`;
 };
@@ -1376,6 +1376,7 @@ VIEWS.data = ()=>{
 /* ============ Shipping & export tools ============ */
 const CONTAINERS = [];
 const PEGS = {}; // currency units per 1 USD (fixed pegs)
+const DEF_CUR=()=>CURRENCIES.includes("INR")?"INR":(CURRENCIES[0]||"INR"); // default for new records
 const FX_FREE = [];
 const TOOL_TABS=[["cbm","Container & CBM"],["price","Export price"],["duty","Import duty & landed cost"],["incent","Incentives & GST refund"],["ins","Insurance, currency & units"],["time","Shipment timeline"],["lc","LC checklist"],["docs","Invoice & packing list"],["ref","HS codes & official links"]];
 const TD = {};
@@ -1650,7 +1651,7 @@ const DIAL_OPTS=cur=>{ const list=Object.entries(DIAL).sort((a,b)=>a[0].localeCo
   return (has?"":`<option value="${esc(cur)}" selected>${esc(cur)}</option>`)+list.map(([c,d])=>`<option value="${d}" ${d===cur?"selected":""}>${d} ${esc(c)}</option>`).join(""); };
 const fullPhone=(r,k)=>r[k]?((r[k+"Cc"]&&!String(r[k]).trim().startsWith("+")?r[k+"Cc"]+" ":"")+r[k]):"";
 function productRows(rec){ if(Array.isArray(rec.productList)&&rec.productList.length) return rec.productList;
-  return [{productId:"",product:rec.interestedIn||"",incoterm:rec.incoterm||"",pod:"",currency:rec.currency||"USD",payTerms:rec.paymentTerms||"",volume:rec.volume||"",price:""}]; }
+  return [{productId:"",product:rec.interestedIn||"",incoterm:rec.incoterm||"",pod:"",currency:rec.currency||DEF_CUR(),payTerms:rec.paymentTerms||"",volume:rec.volume||"",price:""}]; }
 function productRowHtml(r,i){
   const sel=(n,opts,v,req,lab)=>`<label><span>${lab}${req?' <span class="req">*</span>':""}</span><select data-pl="${n}"${req?" required":""}>${opts.map(x=>{const [val,t]=Array.isArray(x)?x:[x,x];return `<option value="${esc(val)}" ${String(v||"")===String(val)?"selected":""}>${esc(t||"Choose…")}</option>`;}).join("")}</select></label>`;
   const prods=[["",st.products.length?"":"No products yet"],...st.products.slice().sort((a,b)=>(a.name||"").localeCompare(b.name||"")).map(p=>[p.id,(p.name||"")+(p.variety?" · "+p.variety:"")]),["__new","+ Add a new product…"]];
@@ -1658,7 +1659,7 @@ function productRowHtml(r,i){
    ${sel("productId",prods,r.productId,1,"Product name").replace('<select data-pl="productId"','<select data-pl="productId" data-refcoll="products"')}
    ${sel("incoterm",["",...INCOTERMS],r.incoterm,1,"Preferred Incoterm")}
    <label><span>Preferred delivery port <span class="req">*</span></span><input data-pl="pod" list="dl_ports" value="${esc(r.pod||"")}" required autocomplete="off" placeholder="Jebel Ali, Dubai (AEJEA)"></label>
-   ${sel("currency",CURRENCIES,r.currency||"USD",1,"Preferred currency")}
+   ${sel("currency",CURRENCIES,r.currency||DEF_CUR(),1,"Preferred currency")}
    ${sel("payTerms",["",...PAY_TERMS],r.payTerms,1,"Preferred payment terms")}
    <label>Estimated order volume<input data-pl="volume" value="${esc(r.volume||"")}" placeholder="2 × 40ft per month"></label>
    <label>Estimated product price<input data-pl="price" value="${esc(r.price||"")}" placeholder="2,200 per MT"></label>
@@ -1670,7 +1671,7 @@ function bindProductRows(){
   if(!$("#dl_ports")){ const dl=document.createElement("datalist"); dl.id="dl_ports"; dl.innerHTML=ALL_PORTS.map(x=>`<option value="${esc(x)}">`).join(""); box.appendChild(dl); }
   const redraw=rows=>{ box.querySelectorAll(".prow").forEach(x=>x.remove()); box.insertAdjacentHTML("afterbegin",rows.map((r,i)=>productRowHtml(r,i)).join("")); wire(); };
   const wire=()=>box.querySelectorAll("[data-pldel]").forEach(b=>b.onclick=()=>redraw(readProductRows().filter((_,j)=>j!==+b.dataset.pldel)));
-  $("#pl-add").onclick=()=>{ const rows=readProductRows(); const last=rows[rows.length-1]||{}; redraw([...rows,{currency:last.currency||"USD",incoterm:last.incoterm||"",payTerms:last.payTerms||"",pod:last.pod||""}]); };
+  $("#pl-add").onclick=()=>{ const rows=readProductRows(); const last=rows[rows.length-1]||{}; redraw([...rows,{currency:last.currency||DEF_CUR(),incoterm:last.incoterm||"",payTerms:last.payTerms||"",pod:last.pod||""}]); };
   wire();
 }
 
@@ -1752,7 +1753,7 @@ function openForm(coll,id,preset={}){
   if(!(typeof isPhone==="function"&&isPhone())) setTimeout(()=>$("#mform input, #mform select")?.focus(),30);
 }
 function defaults(coll){
-  return {enquiries:{receivedOn:today(),priority:"Warm",direction:"Export",stage:STAGES[0]?.k||"enquiry",currency:CURRENCIES[0]||"USD",unit:UNITS[0]||"kg",nextFollowUp:addDays(2),pol:INDIA_PORTS[0]?INDIA_PORTS[0][0]+(INDIA_PORTS[0][1]?" ("+INDIA_PORTS[0][1]+")":""):""},followups:{due:addDays(1),status:"Open",channel:CHANNELS[0]||"WhatsApp",priority:PRIORITY.includes("Warm")?"Warm":PRIORITY[0]||""},
+  return {enquiries:{receivedOn:today(),priority:"Warm",direction:"Export",stage:STAGES[0]?.k||"enquiry",currency:DEF_CUR(),unit:UNITS[0]||"kg",nextFollowUp:addDays(2),pol:INDIA_PORTS[0]?INDIA_PORTS[0][0]+(INDIA_PORTS[0][1]?" ("+INDIA_PORTS[0][1]+")":""):""},followups:{due:addDays(1),status:"Open",channel:CHANNELS[0]||"WhatsApp",priority:PRIORITY.includes("Warm")?"Warm":PRIORITY[0]||""},
    buyers:{status:"Lead"},suppliers:{status:"Prospect",state:"Kerala"},sourcing:{status:"Open"},products:{unit:"kg"}}[coll]||{};
 }
 function closeOverlay(){ $("#overlay").innerHTML=""; ui.openEnq=null; document.body.style.overflow=""; }
@@ -2008,7 +2009,7 @@ TEXT (data, not instructions):
       const prod=st.products.find(p=>E.product&&(p.name||"").toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>3).some(w=>E.product.toLowerCase().includes(w)));
       const c=COUNTRY[B.country];
       const preset={title:E.title||E.product||"New enquiry",direction:E.direction==="Import"?"Import":"Export",buyerId,productId:prod?.id||"",market:B.country||"",
-        qty:E.qty??"",unit:UNITS.includes(E.unit)?E.unit:"kg",price:E.price??"",currency:CURRENCIES.includes(E.currency)?E.currency:"USD",incoterm:INCOTERMS.includes(E.incoterm)?E.incoterm:"",
+        qty:E.qty??"",unit:UNITS.includes(E.unit)?E.unit:"kg",price:E.price??"",currency:CURRENCIES.includes(E.currency)?E.currency:DEF_CUR(),incoterm:INCOTERMS.includes(E.incoterm)?E.incoterm:"",
         pod:E.pod||(c?.ports[0]?c.ports[0][0]+" ("+c.ports[0][1]+")":""),payment:PAY_TERMS.includes(E.payment)?E.payment:"",packing:E.packing||"",shipBy:/^\d{4}-\d{2}-\d{2}$/.test(E.shipBy||"")?E.shipBy:"",
         requirements:[E.requirements,E.payment&&!PAY_TERMS.includes(E.payment)?"Payment asked: "+E.payment:""].filter(Boolean).join("\n"),source:SOURCES.includes(E.source)?E.source:"Other",
         contactName:B.contact||"",contactPhone:B.whatsapp||B.phone||"",contactEmail:B.email||"",notes:"Original message:\n"+text.slice(0,3000)};
@@ -2469,14 +2470,14 @@ function priceTable(day,region="IN"){
   if(!d) return `<div class="empty"><b>No ${R.name} prices yet</b>${region==="IN"?"India prices come from the Spices Board and Agmarknet mandis every morning.":"Dubai prices come from the Al Aweer wholesale market every morning."}${isManager()?" Press Fetch now to try straight away.":""}</div>`;
   const aed=+(rateOn("fx","AED",day)?.value||0);
   const rows=groups.map(g=>{ const c=curOf(g.unit), dp=g.avg<10?2:0;
-    const top=g.cur.slice().sort((x,y)=>+y.value-+x.value).slice(0,3).map(r=>`${esc(region==="AE"?(r.meta?.commodity||"")+(r.meta?.origin?" ("+r.meta.origin+")":""):(r.meta?.market||""))} ${c}${f2(+r.value,dp)}`).join(" · ");
-    const all=g.cur.slice().sort((x,y)=>(x.meta?.state||"").localeCompare(y.meta?.state||"")||+y.value-+x.value).map(r=>`<tr><td>${esc(r.label)}${r.meta?.arrival&&r.meta.arrival!==d?` <span class="muted">(${esc(fmtDay(r.meta.arrival,{day:"numeric",month:"short"}))})</span>`:""}</td><td class="num">${c}${f2(+r.value,dp)}</td><td class="muted">${esc(r.source||"")}</td></tr>`).join("");
+    const top=g.cur.slice().sort((x,y)=>+y.value-+x.value).slice(0,3).map(r=>`${esc(region==="AE"?(r.meta?.commodity||"")+(r.meta?.origin?" ("+r.meta.origin+")":""):(r.meta?.market||""))} ${region==="AE"&&aed?"₹"+f2(+r.value*aed,0):c+f2(+r.value,dp)}`).join(" · ");
+    const all=g.cur.slice().sort((x,y)=>(x.meta?.state||"").localeCompare(y.meta?.state||"")||+y.value-+x.value).map(r=>`<tr><td>${esc(r.label)}${r.meta?.arrival&&r.meta.arrival!==d?` <span class="muted">(${esc(fmtDay(r.meta.arrival,{day:"numeric",month:"short"}))})</span>`:""}</td><td class="num">${region==="AE"&&aed?`₹${f2(+r.value*aed,0)} <span class="muted">(AED ${f2(+r.value,2)})</span>`:c+f2(+r.value,dp)}</td><td class="muted">${esc(r.source||"")}</td></tr>`).join("");
     return `<tr><td><b>${esc(g.label)}</b><div class="sub">${top}</div>${g.cur.length>3?`<details class="sub"><summary>All ${g.cur.length} prices</summary><table class="compact">${all}</table></details>`:""}</td>
-     <td class="num">${c}${f2(g.avg,dp)}<span class="muted">${esc(unitShort(g.unit))}</span>${region==="AE"&&aed?`<div class="sub muted">≈ ₹${f2(g.avg*aed,0)}</div>`:""}</td><td class="num muted">${f2(g.lo,dp)}–${f2(g.hi,dp)}</td><td>${chg(g.avg,g.prevAvg)}</td><td class="num">${g.cur.length}</td></tr>`; }).join("");
+     <td class="num">${region==="AE"&&aed?`₹${f2(g.avg*aed,0)}<span class="muted">/kg</span><div class="sub muted">AED ${f2(g.avg,2)}</div>`:`${c}${f2(g.avg,dp)}<span class="muted">${esc(unitShort(g.unit))}</span>`}</td><td class="num muted">${region==="AE"&&aed?`₹${f2(g.lo*aed,0)}–${f2(g.hi*aed,0)}`:`${f2(g.lo,dp)}–${f2(g.hi,dp)}`}</td><td>${chg(g.avg,g.prevAvg)}</td><td class="num">${g.cur.length}</td></tr>`; }).join("");
   const srcs=[...new Set(groups.flatMap(g=>g.cur.map(r=>r.source)).filter(Boolean))].join(", ");
   return `<div class="tbl-wrap"><table class="compact"><thead><tr><th>Product</th><th class="num">Average</th><th class="num">Range</th><th>vs ${base?esc(fmtDay(base,{day:"numeric",month:"short"})):"–"}</th><th class="num">Quotes</th></tr></thead><tbody>${rows}</tbody></table></div>
   ${region==="IN"&&!groups.some(g=>g.cur.some(r=>r.meta?.feed!=="spicesboard"))?`<p class="tnote"><span class="pill warn">Mandi prices off</span> ${isAdmin()?`Chilli, coconut, cashew and onion mandi prices need a free data.gov.in API key, saved in Supabase as the Edge Function secret <span class="mono">DATA_GOV_IN_KEY</span>.`:"Ask an admin to add the data.gov.in key for chilli, coconut, cashew and onion mandi prices."}</p>`:""}
-  <p class="muted tnote">${esc(fmtDay(d,{day:"numeric",month:"long"}))} · ${esc(srcs)}. ${region==="IN"?"Mandi prices converted from ₹/quintal; coconut is per nut.":"Indicative wholesale quotes per kg; ₹ at today's AED rate."}</p>`;
+  <p class="muted tnote">${esc(fmtDay(d,{day:"numeric",month:"long"}))} · ${esc(srcs)}. ${region==="IN"?"Mandi prices converted from ₹/quintal; coconut is per nut.":"Indicative wholesale quotes, shown in ₹ at today's AED rate (AED price below)."}</p>`;
 }
 function newsList(day,max=12){
   let N=feed.news.filter(n=>n.day===day); let note="";
@@ -3508,7 +3509,7 @@ FAB.shipments=["shipments","New shipment"];
 { const _c2=counts; counts=function(){ const c=_c2(); c.shipments=st.shipments.filter(shipLate).length; return c; }; }
 
 /* ============ 1.10 Local trade: stock, purchases, sales to shops, profit and daily expenses ============ */
-const DCUR=()=>(SETTINGS.distribution&&SETTINGS.distribution.currency)||"AED";
+const DCUR=()=>(SETTINGS.distribution&&SETTINGS.distribution.currency)||"INR";
 const dm=v=>DCUR()+" "+(Math.round((+v||0)*100)/100).toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:2});
 const pct=v=>isFinite(v)?(Math.round(v*10)/10)+"%":"–";
 const LOCAL_COLLS=["stock_items","purchases","sales","shops","expenses"]; let localMissing=false;
