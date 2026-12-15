@@ -2398,11 +2398,20 @@ const feed={rates:[],news:[],insights:[],run:null,missing:false,loaded:false};
 const isManager=()=>!!me&&me.active!==false&&(me.role==="admin"||me.role==="manager");
 const dayAdd=(day,n)=>{ const d=new Date(day+"T00:00:00"); d.setDate(d.getDate()+n); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 const fmtDay=(day,o={weekday:"short",day:"numeric",month:"short"})=>day?new Date(day+"T00:00:00").toLocaleDateString(undefined,o):"";
+// Rates in pages: currencies for 35 days, prices for the last 10 days (the server returns at most 1000 rows a request)
+async function loadRates(since){
+  const fx=await sb.from("market_rates").select("day,kind,key,label,value,unit,meta,source").eq("kind","fx").gte("day",since).order("day",{ascending:false}).limit(1000);
+  if(fx.error) return fx;
+  const out=[...(fx.data||[])]; const ps=dayAdd(today(),-10);
+  for(let i=0;i<8;i++){ const r=await sb.from("market_rates").select("day,kind,key,label,value,unit,meta,source").eq("kind","price").gte("day",ps).order("day",{ascending:false}).order("key").range(i*1000,i*1000+999);
+    if(r.error) break; out.push(...(r.data||[])); if((r.data||[]).length<1000) break; }
+  return {data:out,error:null};
+}
 async function loadFeed(){
   if(!sb) return;
   const since=dayAdd(today(),-35);
   const [r,n,i,f]=await Promise.all([
-    sb.from("market_rates").select("day,kind,key,label,value,unit,meta,source").gte("day",since).order("day",{ascending:false}).limit(5000),
+    loadRates(since),
     sb.from("news_items").select("*").gte("day",dayAdd(today(),-21)).order("published_at",{ascending:false}).limit(400),
     sb.from("insights").select("*").gte("day",dayAdd(today(),-35)).order("created_at",{ascending:false}).limit(500),
     sb.from("feed_runs").select("*").order("id",{ascending:false}).limit(1)]);
@@ -2437,19 +2446,36 @@ function fxTable(day){
     const v=+rateOn("fx",k,day).value, p=prev?rateOn("fx",k,prev):null;
     return `<tr><td><b>${esc(k)}</b>${PEGS[k]?' <span class="pill">pegged</span>':""}</td><td class="num">${f2(v,v<10?4:2)}</td><td>${chg(v,p&&+p.value,2)}</td><td>${spark(last14.map(d=>{const r=feed.rates.find(x=>x.kind==="fx"&&x.key===k&&x.day===d);return r?+r.value:null;}))}</td></tr>`; }).join("")}</tbody></table></div>`;
 }
-function priceTable(day){
-  const P=feed.rates.filter(r=>r.kind==="price");
-  const watches=LL("price_watch");
-  if(!P.length) return `<div class="empty"><b>Mandi prices are not switched on yet</b>${isAdmin()?`Get a free API key at data.gov.in, then add it in Supabase as the Edge Function secret <span class="mono">DATA_GOV_IN_KEY</span>. Prices then arrive every morning.`:"Ask an admin to switch on the Agmarknet price feed."}</div>`;
-  const pdays=[...new Set(P.map(r=>r.day))].sort(); const d=pdays.filter(x=>x<=day).pop(); if(!d) return `<div class="empty">No prices on or before ${esc(fmtDay(day))}.</div>`;
-  const base=pdays.filter(x=>x<=dayAdd(d,-5)).pop()||pdays.filter(x=>x<d).pop();
-  const avg=(w,dd)=>{ const xs=P.filter(r=>r.meta?.watch===w&&r.day===dd).map(r=>+r.value); return xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:0; };
-  const rows=watches.map(w=>{ const xs=P.filter(r=>r.meta?.watch===w.value&&r.day===d); if(!xs.length) return ""; const a=avg(w.value,d), b=base?avg(w.value,base):0;
-    const lo=Math.min(...xs.map(r=>+(r.meta?.min||r.value))), hi=Math.max(...xs.map(r=>+(r.meta?.max||r.value)));
-    const top=xs.slice().sort((x,y)=>+y.value-+x.value).slice(0,3).map(r=>`${esc(r.meta?.market||"")} ₹${f2(+r.value,0)}`).join(" · ");
-    return `<tr><td><b>${esc(w.label||w.value)}</b><div class="sub">${top}</div></td><td class="num">₹${f2(a,0)}</td><td class="num muted">₹${f2(lo,0)}–${f2(hi,0)}</td><td>${chg(a,b)}</td><td class="num">${xs.length}</td></tr>`; }).join("");
-  return `<div class="tbl-wrap"><table class="compact"><thead><tr><th>Commodity</th><th class="num">Avg ₹/kg</th><th class="num">Range</th><th>vs ${base?esc(fmtDay(base,{day:"numeric",month:"short"})):"–"}</th><th class="num">Markets</th></tr></thead><tbody>${rows||`<tr><td colspan="5" class="muted">No watched commodity reported on ${esc(fmtDay(d))}.</td></tr>`}</tbody></table></div>
-  <p class="muted tnote">Agmarknet mandi arrivals for ${esc(fmtDay(d,{day:"numeric",month:"long"}))}. Modal prices converted from ₹/quintal.</p>`;
+// Market prices grouped by region (IN = India, AE = Dubai), product and unit, for the latest day on or before `day`
+const REGION={IN:{name:"India",cur:"₹"},AE:{name:"Dubai",cur:"AED"}};
+const priceRegion=r=>r.meta?.region||"IN";
+function priceGroups(region,day=today()){
+  const P=feed.rates.filter(r=>r.kind==="price"&&priceRegion(r)===region&&r.day<=day);
+  const days=[...new Set(P.map(r=>r.day))].sort(); const d=days[days.length-1]; if(!d) return {day:null,groups:[]};
+  const base=days.filter(x=>x<=dayAdd(d,-5)).pop()||days.filter(x=>x<d).pop();
+  const order=w=>{ const i=LL("price_watch").findIndex(x=>x.value===w); return i<0?50:i; };
+  const by={}; P.forEach(r=>{ if(r.day!==d&&r.day!==base) return; const gk=(r.meta?.watch||r.label)+"|"+(r.unit||"");
+    const g=by[gk]=by[gk]||{gk,region,watch:r.meta?.watch||r.label,label:r.meta?.wlabel||LL("price_watch").find(x=>x.value===r.meta?.watch)?.label||r.meta?.watch||r.label,unit:r.unit||"",cur:[],prev:[]};
+    (r.day===d?g.cur:g.prev).push(r); });
+  const mean=xs=>xs.length?xs.reduce((a,r)=>a+ +r.value,0)/xs.length:0;
+  const groups=Object.values(by).filter(g=>g.cur.length).map(g=>({...g,avg:mean(g.cur),prevAvg:mean(g.prev),lo:Math.min(...g.cur.map(r=>+(r.meta?.min||r.value))),hi:Math.max(...g.cur.map(r=>+(r.meta?.max||r.value)))}))
+    .sort((x,y)=>order(x.watch)-order(y.watch)||x.label.localeCompare(y.label));
+  return {day:d,base,groups};
+}
+const unitShort=u=>String(u||"").replace(/^₹\//,"/").replace(/^AED\//,"/");
+const curOf=u=>/^AED/.test(u||"")?"AED ":"₹";
+function priceTable(day,region="IN"){
+  const {day:d,base,groups}=priceGroups(region,day); const R=REGION[region];
+  if(!d) return `<div class="empty"><b>No ${R.name} prices yet</b>${region==="IN"?"India prices come from Agmarknet mandis and the Spices Board every morning.":"Dubai prices come from the Al Aweer wholesale market every morning."}${isManager()?" Press Fetch now to try straight away.":""}</div>`;
+  const aed=+(rateOn("fx","AED",day)?.value||0);
+  const rows=groups.map(g=>{ const c=curOf(g.unit), dp=g.avg<10?2:0;
+    const top=g.cur.slice().sort((x,y)=>+y.value-+x.value).slice(0,3).map(r=>`${esc(region==="AE"?(r.meta?.commodity||"")+(r.meta?.origin?" ("+r.meta.origin+")":""):(r.meta?.market||""))} ${c}${f2(+r.value,dp)}`).join(" · ");
+    const all=g.cur.slice().sort((x,y)=>(x.meta?.state||"").localeCompare(y.meta?.state||"")||+y.value-+x.value).map(r=>`<tr><td>${esc(r.label)}${r.meta?.arrival&&r.meta.arrival!==d?` <span class="muted">(${esc(fmtDay(r.meta.arrival,{day:"numeric",month:"short"}))})</span>`:""}</td><td class="num">${c}${f2(+r.value,dp)}</td><td class="muted">${esc(r.source||"")}</td></tr>`).join("");
+    return `<tr><td><b>${esc(g.label)}</b><div class="sub">${top}</div>${g.cur.length>3?`<details class="sub"><summary>All ${g.cur.length} prices</summary><table class="compact">${all}</table></details>`:""}</td>
+     <td class="num">${c}${f2(g.avg,dp)}<span class="muted">${esc(unitShort(g.unit))}</span>${region==="AE"&&aed?`<div class="sub muted">≈ ₹${f2(g.avg*aed,0)}</div>`:""}</td><td class="num muted">${f2(g.lo,dp)}–${f2(g.hi,dp)}</td><td>${chg(g.avg,g.prevAvg)}</td><td class="num">${g.cur.length}</td></tr>`; }).join("");
+  const srcs=[...new Set(groups.flatMap(g=>g.cur.map(r=>r.source)).filter(Boolean))].join(", ");
+  return `<div class="tbl-wrap"><table class="compact"><thead><tr><th>Product</th><th class="num">Average</th><th class="num">Range</th><th>vs ${base?esc(fmtDay(base,{day:"numeric",month:"short"})):"–"}</th><th class="num">Quotes</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <p class="muted tnote">${esc(fmtDay(d,{day:"numeric",month:"long"}))} · ${esc(srcs)}. ${region==="IN"?"Mandi prices converted from ₹/quintal; coconut is per nut.":"Indicative wholesale quotes per kg; ₹ at today's AED rate."}</p>`;
 }
 function newsList(day,max=12){
   let N=feed.news.filter(n=>n.day===day); let note="";
@@ -2473,7 +2499,8 @@ VIEWS.brief=()=>{
   <div class="panel"><div class="ph"><h2>Suggestions</h2><span class="pill ${open.length?"info":"ok"}">${open.length} open · ${done.length} done</span></div>
    ${I.length?`<div class="list">${[...open,...done].map(insightRow).join("")}</div>`:`<div class="empty"><b>No suggestions for this day</b>Suggestions are written each morning from your deals, follow-ups, rates and prices.</div>`}</div>
   <div class="grid2"><div class="panel"><div class="ph"><h2>Currency rates</h2><span class="muted" style="font-size:.8rem">ExchangeRate-API, daily</span></div>${fxTable(day)}</div>
-   <div class="panel"><div class="ph"><h2>Spice &amp; produce prices</h2><span class="muted" style="font-size:.8rem">Agmarknet mandis</span></div>${priceTable(day)}</div></div>
+   <div class="panel"><div class="ph"><h2>India market prices</h2><span class="muted" style="font-size:.8rem">Agmarknet · Spices Board</span></div>${priceTable(day,"IN")}</div></div>
+  <div class="panel"><div class="ph"><h2>Dubai market prices</h2><span class="muted" style="font-size:.8rem">Al Aweer wholesale market</span></div>${priceTable(day,"AE")}</div>
   <div class="panel"><div class="ph"><h2>Trade news</h2><a class="btn sm ghost" href="#lists" data-goto-list="news_feed">Edit feeds</a></div>${newsList(day,20)}</div>`;
 };
 function bindBrief(){
@@ -2481,7 +2508,7 @@ function bindBrief(){
   v.querySelectorAll("[data-bday]").forEach(b=>b.onclick=()=>{ const n=+b.dataset.bday; ui.briefDay=n?dayAdd(ui.briefDay||today(),n):today(); if(ui.briefDay>today()) ui.briefDay=today(); render(); });
   const bd=$("#b-day"); if(bd) bd.onchange=()=>{ ui.briefDay=bd.value&&bd.value<=today()?bd.value:today(); render(); };
   const fn=$("#feed-now"); if(fn) fn.onclick=async()=>{ fn.disabled=true; fn.textContent="Fetching…";
-    const {data,error}=await sb.functions.invoke("daily-feed",{body:{trigger:"app"}});
+    const {data,error}=await sb.functions.invoke("daily-feed",{body:{trigger:"app"},headers:{"x-region":"ap-south-1"}});
     if(error) toast("Couldn't reach the daily feed: "+error.message); else if(data?.throttled) toast("Fetched less than 15 minutes ago. Showing the latest."); else toast(data?.ok?"Today's feed is up to date":"Fetched, but some sources failed");
     await loadFeed(); render(); };
 }
@@ -2560,7 +2587,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.10.0";
+const APP_VERSION="1.11.0";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
@@ -2599,9 +2626,7 @@ const trend=(c,suffix="")=>c==null||!isFinite(c)?"":`<span class="m-trend ${c>=0
 function stageTone(k){ const m=LL("stage").find(x=>x.value===k)?.meta||{}; return m.won?"ok":m.lost?"":k==="shipped"||m.order?"info":k==="sample"?"violet":k==="enquiry"?"":"info"; }
 function rateRows(max=4){
   const out=[];
-  LL("price_watch").forEach(w=>{ const xs=feed.rates.filter(r=>r.kind==="price"&&r.meta?.watch===w.value); if(!xs.length) return; const d=xs.map(r=>r.day).sort().pop(); const cur=xs.filter(r=>r.day===d); const avg=cur.reduce((a,r)=>a+ +r.value,0)/cur.length;
-    const pd=[...new Set(xs.map(r=>r.day))].sort().filter(x=>x<d).pop(); const prev=pd?xs.filter(r=>r.day===pd):[]; const pavg=prev.length?prev.reduce((a,r)=>a+ +r.value,0)/prev.length:0;
-    out.push({name:w.label||w.value,sub:`₹/kg · ${cur.length} market${cur.length>1?"s":""}`,val:"₹ "+f2(avg,2),ch:pavg?(avg-pavg)/pavg*100:null,key:"p:"+w.value}); });
+  ["IN","AE"].forEach(rg=>priceGroups(rg).groups.forEach(g=>out.push({name:`${g.label} · ${REGION[rg].name}`,sub:`${g.unit} · ${g.cur.length} quote${g.cur.length>1?"s":""}`,val:curOf(g.unit)+" "+f2(g.avg,2),ch:g.prevAvg?(g.avg-g.prevAvg)/g.prevAvg*100:null,key:`p:${rg}:${g.watch}:${g.unit}`})));
   ["USD","AED","EUR","GBP"].forEach(c=>{ const r=rateOn("fx",c); if(!r) return; const prev=fxDays().filter(d=>d<r.day).pop(); const p=prev?rateOn("fx",c,prev):null;
     out.push({name:`${c} / INR`,sub:"₹ per "+c+" · daily",val:"₹ "+f2(+r.value,2),ch:p?(r.value-p.value)/p.value*100:null,key:"f:"+c}); });
   return out.slice(0,max);
@@ -2663,15 +2688,18 @@ function mBuyers(){
    :`<div class="m-card m-empty">${q||f?"Nothing matches.":"No buyers yet. Tap New buyer to add the first one."}</div>`}</div>`;
 }
 async function seriesFor(key,days){
-  const since=dayAdd(today(),-days); const [k,v]=[key.slice(0,1),key.slice(2)];
-  let q=sb.from("market_rates").select("day,value").gte("day",since).order("day").limit(20000);
-  q=k==="f"?q.eq("kind","fx").eq("key",v):q.eq("kind","price").eq("meta->>watch",v);
+  const since=dayAdd(today(),-days); const [k,...rest]=key.split(":");
+  let q=sb.from("market_rates").select("day,value").gte("day",since).order("day").limit(1000);
+  if(k==="f") q=q.eq("kind","fx").eq("key",rest[0]);
+  else { const [rg,w,...u]=rest; q=q.eq("kind","price").eq("meta->>watch",w).eq("unit",u.join(":")); q=rg==="AE"?q.eq("meta->>region","AE"):q.or("meta->>region.is.null,meta->>region.eq.IN"); }
   const {data}=await q; const by={}; (data||[]).forEach(r=>{ (by[r.day]=by[r.day]||[]).push(+r.value); });
   return Object.entries(by).sort().map(([d,xs])=>[d,xs.reduce((a,b)=>a+b,0)/xs.length]);
 }
 function mInsights(){
-  const opts=[...LL("price_watch").map(w=>["p:"+w.value,w.label||w.value]),...["USD","AED","EUR","GBP"].filter(c=>rateOn("fx",c)).map(c=>["f:"+c,c+" / INR"])];
-  const sel=ui.mSeries&&opts.some(o=>o[0]===ui.mSeries)?ui.mSeries:(opts.find(o=>feed.rates.some(r=>o[0]==="p:"+r.meta?.watch||o[0]==="f:"+r.key&&r.kind==="fx"))||opts[0]||[""])[0];
+  const pg=["IN","AE"].flatMap(rg=>priceGroups(rg).groups.map(g=>[`p:${rg}:${g.watch}:${g.unit}`,`${g.label} · ${rg==="AE"?"Dubai":"India"}`,g.unit]));
+  const opts=[...pg.map(o=>[o[0],o[1]]),...["USD","AED","EUR","GBP"].filter(c=>rateOn("fx",c)).map(c=>["f:"+c,c+" / INR"])];
+  const sel=ui.mSeries&&opts.some(o=>o[0]===ui.mSeries)?ui.mSeries:(opts[0]||[""])[0];
+  const selUnit=(pg.find(o=>o[0]===sel)||[])[2]||"₹/kg", sc=curOf(selUnit);
   const per=ui.mPer||30; const ser=ui.mSer&&ui.mSer.key===sel+per?ui.mSer.data:null;
   if(!ser&&sel&&sb){ seriesFor(sel,per).then(d=>{ ui.mSer={key:sel+per,data:d}; if(route()==="brief"&&isPhone()) render(); }); }
   const pts=ser||[]; const last=pts[pts.length-1], first=pts[0]; const ch=last&&first&&first[1]?(last[1]-first[1])/first[1]*100:null;
@@ -2679,11 +2707,11 @@ function mInsights(){
   const mx=Math.max(...pts.map(p=>p[1]),1), mn=Math.min(...pts.map(p=>p[1]),mx); const lo=mn-(mx-mn)*0.6;
   const bars=pts.slice(-24); const day=today(); const I=feed.insights.filter(x=>x.day===day);
   return `<div class="m-screen">
-   <div class="m-chips">${opts.map(([k,t])=>`<button data-mser="${esc(k)}" class="${k===sel?"on":""}">${esc(t)}</button>`).join("")||`<span class="muted">Add commodities under Lists &amp; reference data › Mandi prices to watch.</span>`}</div>
-   ${sel?`<div class="m-card m-big"><div class="m-row"><small class="muted">${esc(label)} · ${isFx?"₹ per unit":"avg ₹/kg, mandis"}</small>${ch!=null?`<span class="m-chip ${ch>=0?"up":"down"}">${ch>=0?"+":"−"}${Math.abs(ch).toFixed(1)}% ${per}d</span>`:""}</div>
-    <div class="m-bigv num">${last?"₹"+f2(last[1],2):"—"}<small>${isFx?"":" /kg"}</small></div>
+   <div class="m-chips">${opts.map(([k,t])=>`<button data-mser="${esc(k)}" class="${k===sel?"on":""}">${esc(t)}</button>`).join("")||`<span class="muted">Prices arrive with the morning feed.</span>`}</div>
+   ${sel?`<div class="m-card m-big"><div class="m-row"><small class="muted">${esc(label)} · ${isFx?"₹ per unit":"average "+esc(selUnit)}</small>${ch!=null?`<span class="m-chip ${ch>=0?"up":"down"}">${ch>=0?"+":"−"}${Math.abs(ch).toFixed(1)}% ${per}d</span>`:""}</div>
+    <div class="m-bigv num">${last?(isFx?"₹":sc)+f2(last[1],2):"—"}<small>${isFx?"":" "+esc(unitShort(selUnit))}</small></div>
     <span class="seg seg-full">${[[7,"7D"],[30,"30D"],[90,"90D"],[365,"1Y"]].map(([d,t])=>`<button data-mper="${d}" class="${d===per?"on":""}">${t}</button>`).join("")}</span>
-    ${bars.length>1?`<div class="m-bars">${bars.map((p,i)=>`<i style="height:${Math.max(8,(p[1]-lo)/(mx-lo)*100).toFixed(1)}%" class="${i===bars.length-1?"now":""}" title="${esc(fmtDay(p[0]))}: ₹${f2(p[1],2)}"></i>`).join("")}</div><div class="m-row muted m-axis"><small>${esc(fmtDay(bars[0][0],{day:"numeric",month:"short"}))}</small><small>${esc(fmtDay(bars[bars.length-1][0],{day:"numeric",month:"short"}))}</small></div>`
+    ${bars.length>1?`<div class="m-bars">${bars.map((p,i)=>`<i style="height:${Math.max(8,(p[1]-lo)/(mx-lo)*100).toFixed(1)}%" class="${i===bars.length-1?"now":""}" title="${esc(fmtDay(p[0]))}: ${isFx?"₹":sc}${f2(p[1],2)}"></i>`).join("")}</div><div class="m-row muted m-axis"><small>${esc(fmtDay(bars[0][0],{day:"numeric",month:"short"}))}</small><small>${esc(fmtDay(bars[bars.length-1][0],{day:"numeric",month:"short"}))}</small></div>`
      :`<div class="m-empty">${ser?"Not enough days yet. The chart fills in as the daily feed runs.":"Loading…"}</div>`}</div>`:""}
    <div class="m-sh"><h2>Daily rates</h2><span class="muted" style="font-size:12px">${feed.run?esc(new Date(feed.run.finished_at||feed.run.started_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})):""}</span></div>
    ${(()=>{ const r=rateRows(12); return r.length?`<div class="m-card m-list">${r.map(rateRow).join("")}</div>`:`<div class="m-card m-empty">No rates yet. They're fetched every morning at 6:30.</div>`; })()}
@@ -2789,7 +2817,7 @@ const LIST_DEFS=[
  ["Links","council","Export councils & boards",[["url","Website","url"],["note","What they do","text"]]],
  ["Links","data_source","Trade data sources",[["url","Website","url"],["note","What it gives you","text"]]],
  ["Links","official_link","Official links",[["url","Website","url"],["note","What it's for","text"]]],
- ["Daily feed","price_watch","Mandi prices to watch",[["commodity","Agmarknet commodity name","text"],["state","Only this state (optional)","text"]],"label"],
+ ["Daily feed","price_watch","Market prices to watch (India + Dubai)",[["sb","Spices Board name contains (optional)","text"],["ae","Dubai Al Aweer name contains (optional)","text"]],"label"],
  ["Daily feed","news_feed","News feeds (RSS)",[["url","RSS address","url"]]],
  ["Daily feed","news_keyword","News keywords",[]]];
 const LDEF=k=>LIST_DEFS.find(d=>d[1]===k);
