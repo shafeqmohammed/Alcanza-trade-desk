@@ -1,7 +1,7 @@
 // Alcanza Trade Desk: daily feed.
 // Every morning (pg_cron, see 06-daily-feed.sql) this fetches currency rates, mandi prices and trade news,
 // stores them in market_rates / news_items, and writes the day's suggestions into insights.
-// Prices: India from Agmarknet 2.0 + Spices Board, Dubai from Al Aweer market. No API key needed.
+// Prices: India from Spices Board + Agmarknet (data.gov.in key), Dubai from Al Aweer market.
 // Call with header x-region: ap-south-1 (Mumbai) so Indian government sites accept the request.
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -82,7 +82,7 @@ function perUnit(price: number, unit: string) {
   return { v: r2(price), unit: "₹ " + unit };
 }
 
-// 1. Agmarknet 2.0 (agmarknet.gov.in), no key needed. Last 4 days, latest report per market.
+// 1. Agmarknet 2.0 direct API. NOT USED: since Dec 2026 it asks for a captcha (TOKEN_OR_CAPTCHA_REQUIRED). Kept for reference.
 async function fetchAgmarknet(day: string, watch: any[]) {
   let n = 0; const errors: string[] = []; const all: any[] = [];
   const jobs = watch.filter(w => w.agm?.id).flatMap(w => (w.agm.states?.length ? w.agm.states : [100000]).map((st: number) => ({ w, st })));
@@ -113,10 +113,10 @@ async function fetchAgmarknet(day: string, watch: any[]) {
   return { rows: n, errors };
 }
 
-// 1b. Older route through data.gov.in, only when DATA_GOV_IN_KEY is set
+// 1b. Agmarknet mandi prices through data.gov.in (needs the free DATA_GOV_IN_KEY secret; run from Mumbai, data.gov.in refuses Tokyo)
 async function fetchDataGov(day: string, watch: any[]) {
   const key = (Deno.env.get("DATA_GOV_IN_KEY") || "").trim();
-  if (!/^[0-9a-f]{40,}$/i.test(key)) return { skipped: "no valid DATA_GOV_IN_KEY (not needed: Agmarknet is read directly)" };
+  if (!/^[0-9a-f]{40,}$/i.test(key)) return { skipped: "Add a valid DATA_GOV_IN_KEY secret (free from data.gov.in) for Agmarknet mandi prices" };
   let n = 0; const errors: string[] = [];
   for (const w of watch.filter(w => w.agm)) {
     const commodity = w.value;
@@ -177,7 +177,7 @@ async function fetchDubai(day: string, watch: any[]) {
 
 async function fetchPrices(day: string, watchRows: any[]) {
   const watch = watchList(watchRows); const out: Record<string, any> = {};
-  const jobs: [string, () => Promise<any>][] = [["india_agmarknet", () => fetchAgmarknet(day, watch)], ["india_datagov", () => fetchDataGov(day, watch)], ["india_spicesboard", () => fetchSpicesBoard(day, watch)], ["dubai_alaweer", () => fetchDubai(day, watch)]];
+  const jobs: [string, () => Promise<any>][] = [["india_datagov", () => fetchDataGov(day, watch)], ["india_spicesboard", () => fetchSpicesBoard(day, watch)], ["dubai_alaweer", () => fetchDubai(day, watch)]];
   const errors: string[] = []; let rows = 0;
   await Promise.all(jobs.map(async ([k, f]) => { try { out[k] = await f(); rows += out[k].rows || 0; for (const e of out[k].errors || []) errors.push(`${k} ${e}`); } catch (e) { out[k] = { error: String((e as Error).message).slice(0, 200) }; errors.push(`${k}: ${out[k].error}`); } }));
   return { rows, errors, region: Deno.env.get("SB_REGION") || null, ...out };

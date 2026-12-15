@@ -2466,7 +2466,7 @@ const unitShort=u=>String(u||"").replace(/^₹\//,"/").replace(/^AED\//,"/");
 const curOf=u=>/^AED/.test(u||"")?"AED ":"₹";
 function priceTable(day,region="IN"){
   const {day:d,base,groups}=priceGroups(region,day); const R=REGION[region];
-  if(!d) return `<div class="empty"><b>No ${R.name} prices yet</b>${region==="IN"?"India prices come from Agmarknet mandis and the Spices Board every morning.":"Dubai prices come from the Al Aweer wholesale market every morning."}${isManager()?" Press Fetch now to try straight away.":""}</div>`;
+  if(!d) return `<div class="empty"><b>No ${R.name} prices yet</b>${region==="IN"?"India prices come from the Spices Board and Agmarknet mandis every morning.":"Dubai prices come from the Al Aweer wholesale market every morning."}${isManager()?" Press Fetch now to try straight away.":""}</div>`;
   const aed=+(rateOn("fx","AED",day)?.value||0);
   const rows=groups.map(g=>{ const c=curOf(g.unit), dp=g.avg<10?2:0;
     const top=g.cur.slice().sort((x,y)=>+y.value-+x.value).slice(0,3).map(r=>`${esc(region==="AE"?(r.meta?.commodity||"")+(r.meta?.origin?" ("+r.meta.origin+")":""):(r.meta?.market||""))} ${c}${f2(+r.value,dp)}`).join(" · ");
@@ -2475,6 +2475,7 @@ function priceTable(day,region="IN"){
      <td class="num">${c}${f2(g.avg,dp)}<span class="muted">${esc(unitShort(g.unit))}</span>${region==="AE"&&aed?`<div class="sub muted">≈ ₹${f2(g.avg*aed,0)}</div>`:""}</td><td class="num muted">${f2(g.lo,dp)}–${f2(g.hi,dp)}</td><td>${chg(g.avg,g.prevAvg)}</td><td class="num">${g.cur.length}</td></tr>`; }).join("");
   const srcs=[...new Set(groups.flatMap(g=>g.cur.map(r=>r.source)).filter(Boolean))].join(", ");
   return `<div class="tbl-wrap"><table class="compact"><thead><tr><th>Product</th><th class="num">Average</th><th class="num">Range</th><th>vs ${base?esc(fmtDay(base,{day:"numeric",month:"short"})):"–"}</th><th class="num">Quotes</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${region==="IN"&&!groups.some(g=>g.cur.some(r=>r.meta?.feed!=="spicesboard"))?`<p class="tnote"><span class="pill warn">Mandi prices off</span> ${isAdmin()?`Chilli, coconut, cashew and onion mandi prices need a free data.gov.in API key, saved in Supabase as the Edge Function secret <span class="mono">DATA_GOV_IN_KEY</span>.`:"Ask an admin to add the data.gov.in key for chilli, coconut, cashew and onion mandi prices."}</p>`:""}
   <p class="muted tnote">${esc(fmtDay(d,{day:"numeric",month:"long"}))} · ${esc(srcs)}. ${region==="IN"?"Mandi prices converted from ₹/quintal; coconut is per nut.":"Indicative wholesale quotes per kg; ₹ at today's AED rate."}</p>`;
 }
 function newsList(day,max=12){
