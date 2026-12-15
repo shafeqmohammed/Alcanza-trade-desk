@@ -69,6 +69,8 @@ async function upsertRates(rows: any[]) {
 }
 const isoDate = (s: string) => { s = String(s || "").trim(); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/); if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  m = s.match(/^(\d{1,2})[\s\-]([A-Za-z]{3})[a-z]*[\s\-,]+(\d{4})/); const mi = m ? "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[2].toLowerCase()) / 3 : -1;
+  if (m && mi >= 0) return `${m[3]}-${String(mi + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
   const t = Date.parse(s); return isNaN(t) ? null : new Date(t + 6 * 3600e3).toISOString().slice(0, 10); };
 // Agmarknet quotes ₹ per quintal for most goods, ₹ per 1000 nuts for coconut
 function perUnit(price: number, unit: string) {
@@ -83,13 +85,14 @@ function perUnit(price: number, unit: string) {
 // 1. Agmarknet 2.0 (agmarknet.gov.in), no key needed. Last 4 days, latest report per market.
 async function fetchAgmarknet(day: string, watch: any[]) {
   let n = 0; const errors: string[] = []; const all: any[] = [];
-  for (const w of watch.filter(w => w.agm?.id)) {
+  const jobs = watch.filter(w => w.agm?.id).flatMap(w => (w.agm.states?.length ? w.agm.states : [100000]).map((st: number) => ({ w, st })));
+  for (const { w, st } of jobs) {
     try {
       const body = { from_date: addDays(day, -4), to_date: day, data_type: "100004", group: String(w.agm.group), commodity: String(w.agm.id),
-        state: JSON.stringify(w.agm.states?.length ? w.agm.states : [100000]), district: "[100001]", market: "[100002]", grade: "[100003]", variety: "[100007]", page: "1", limit: "1000" };
-      const r = await fetch("https://api.agmarknet.gov.in/v1/daily-price-arrival/report", { method: "POST", headers: { ...BR, "Content-Type": "application/json", Origin: "https://agmarknet.gov.in", Referer: "https://agmarknet.gov.in/" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+        state: JSON.stringify([st]), district: "[100001]", market: "[100002]", grade: "[100003]", variety: "[100007]", page: "1", limit: "1000" };
+      const r = await fetch("https://api.agmarknet.gov.in/v1/daily-price-arrival/report", { method: "POST", headers: { ...BR, Accept: "application/json", "Content-Type": "application/json", Origin: "https://agmarknet.gov.in", Referer: "https://agmarknet.gov.in/" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
       if (r.status === 404) continue;
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (!r.ok) throw new Error(`HTTP ${r.status} ${(await r.text()).replace(/\s+/g, " ").slice(0, 300)}`);
       const j = await r.json(); const rec = j?.data?.records?.[0]; const data = Array.isArray(rec?.data) ? rec.data : [];
       const latest = new Map<string, any>();
       for (const x of data) {
@@ -104,7 +107,7 @@ async function fetchAgmarknet(day: string, watch: any[]) {
           meta: { watch: w.value, wlabel: w.label, region: "IN", feed: "agmarknet", commodity: x.cmdt_name, variety: x.variety_name, grade: x.grade_name, market: x.market_name, district: x.district_name, state: x.state_name, min: lo, max: hi, arrival: x._d },
           source: "Agmarknet (Govt of India)", url: "https://agmarknet.gov.in" });
       }
-    } catch (e) { errors.push(`${w.value}: ${String((e as Error).message).slice(0, 160)}`); }
+    } catch (e) { errors.push(`${w.value}/${st}: ${String((e as Error).message).slice(0, 320)}`); }
   }
   if (all.length) n = await upsertRates(all);
   return { rows: n, errors };
