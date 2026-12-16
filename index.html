@@ -2771,7 +2771,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.16.0";
+const APP_VERSION="1.16.1";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
@@ -3866,7 +3866,7 @@ function inWords(n){ const cur=DCUR(); const U=["","one","two","three","four","f
 
 /* ============ pages ============ */
 VIEWS.distro=()=>{
-  const p=ui.dP||"month", R=lRange(p); const E=eng(); const pl=pnl(R);
+  const p=ui.dP||"fy", R=lRange(p); const E=eng(); const pl=pnl(R);
   const inv=st.sales.filter(s=>docTypeOf("sales",s)==="invoice"&&inP(s.date,R));
   const recv=st.shops.reduce((a,s)=>a+Math.max(0,shopBal(s.id)),0)+Math.max(0,partyBal(""+"",undefined)*0); const ar=r2(balOf("ar")), ap=r2(-balOf("ap"));
   const cb=cashBankAccs().map(a=>[a,balOf(a.id)]); const cash=cb.reduce((a,x)=>a+x[1],0); const taxDue=r2(-balOf("taxout")-balOf("taxin"));
@@ -3939,7 +3939,7 @@ VIEWS.purchases=()=>{ const tab=ui.pTab||"bill", p=ui.p_purchases||"month", R=lR
 VIEWS.money=()=>{ const tab=ui.mTab||"in", p=ui.p_payments||"month", R=lRange(p);
   const head=`<div class="head"><div><h1>Money in &amp; out</h1><p>Payments from customers, payments to suppliers, transfers between cash and bank, and bank reconciliation.</p></div><div class="row"><button class="btn" data-acc-new="transfer">Transfer</button><button class="btn" data-acc-new="capital">Add capital</button><button class="btn" data-acc-new="pay-out">Pay a supplier</button><button class="btn pri" data-acc-new="pay-in">Receive payment</button></div></div>${accNote()}
    ${tabs(tab,[["in","Received"],["out","Paid"],["transfer","Transfers"],["banks","Cash & bank"],["capital","Partners' capital"]],"data-mtab")}`;
-  if(tab==="banks") return head+owedPanel()+bankView();
+  if(tab==="banks") return head+negCashNote()+owedPanel()+bankView();
   if(tab==="capital") return head+capitalView();
   const rows=st.payments.filter(x=>(x.type||"in")===tab&&inP(x.date,R)&&qMatch("payments",[x.no,x.ref,payParty(x)?.name].join(" "))).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
   const total=rows.reduce((a,x)=>a+(+x.amount||0),0);
@@ -3950,6 +3950,8 @@ VIEWS.money=()=>{ const tab=ui.mTab||"in", p=ui.p_payments||"month", R=lRange(p)
     <td>${esc(x.method||"")}${x.ref?`<div class="sub mono">${esc(x.ref)}</div>`:""}</td><td class="num"><b>${dm(x.amount)}</b></td><td class="sub">${esc((x.allocs||[]).filter(a=>+a.amount).map(a=>{ const [c,id]=a.doc.split(":"); return byId(c,id)?.no||""; }).filter(Boolean).join(", ")||(tab==="transfer"?"":"On account"))}</td>
     <td><div class="row" style="flex-wrap:nowrap">${tab==="in"?`<button class="btn sm ghost" data-payprint="${x.id}">Receipt</button>`:""}<button class="btn sm ghost danger" data-rdel="payments:${x.id}">Delete</button></div></td></tr>`).join("")}</tbody></table></div>`
    :`<div class="panel"><div class="empty"><b>Nothing in this period</b>${tab==="in"?"Record money a customer pays you. It's matched to their oldest unpaid invoices.":tab==="out"?"Record money you pay a supplier. It's matched to their oldest unpaid bills.":"Move money between cash and bank, for example a cash deposit."}</div></div>`}`; };
+function negCashNote(){ const c=r2(balOf("cash")); if(c>=-0.005) return "";
+  return `<div class="banner" style="margin:0"><b>Cash in hand is below zero (${dm(c)}).</b> More was recorded as paid from cash than came into it. Usually some payments were really made by a team member (choose "Paid personally by…" on the expense), from a bank account, or capital put in hasn't been recorded yet (Add capital).</div>`; }
 function owedPanel(){ const L=personAccs().map(a=>[a,r2(-balOf(a.id))]).filter(x=>Math.abs(x[1])>0.005); if(!L.length) return "";
   return `<div class="panel"><div class="ph"><h2>Owed to team members</h2><span class="muted" style="font-size:.84rem">Expenses they paid from their own pocket</span></div><div class="list">${L.map(([a,v])=>`<div class="li"><div class="grow"><b>${esc(a.short)}</b><div class="sub">${v>0?"The business owes them":"They owe the business (paid back too much)"}</div></div><b class="num">${dm(Math.abs(v))}</b>${v>0?`<button class="btn sm" data-acc-new="repay" data-person="${a.person}">Pay back</button>`:""}<button class="btn sm ghost" data-ledger="${a.id}">History</button></div>`).join("")}</div></div>`; }
 
@@ -3997,17 +3999,20 @@ const approverNames=()=>expApprovers().map(id=>personName(id)).filter(Boolean).j
 function expPill(e){ const s=expStatus(e); return s==="Approved"?`<span class="pill ok">Approved</span>${e.decidedBy?`<div class="sub">by ${esc(personName(e.decidedBy))}</div>`:""}`:s==="Rejected"?`<span class="pill bad">Rejected</span>${e.decidedBy?`<div class="sub">by ${esc(personName(e.decidedBy))}</div>`:""}`:`<span class="pill warn">Waiting approval</span>`; }
 function expActions(e){ const s=expStatus(e); const a=isExpApprover();
   return `<div class="row" style="flex-wrap:nowrap">${a&&s!=="Approved"?`<button class="btn sm" data-expok="${e.id}">Approve</button>`:""}${a&&s==="Pending"?`<button class="btn sm ghost danger" data-expno="${e.id}">Reject</button>`:""}<button class="btn sm ghost" data-edit="expenses:${e.id}">${s==="Rejected"&&!a?"Fix & resend":"Edit"}</button>${a||s!=="Approved"?`<button class="btn sm ghost danger" data-rdel="expenses:${e.id}">Delete</button>`:""}</div>`; }
-VIEWS.expenses=()=>{ const tab=ui.eTab||(isExpApprover()&&pendingExp().length?"pending":"all"); const p=ui.p_expenses||"month", R=lRange(p);
+VIEWS.expenses=()=>{ const tab=ui.eTab||(isExpApprover()&&pendingExp().length?"pending":"all"); const p=ui.p_expenses||"fy", R=lRange(p);
   const base=st.expenses.filter(e=>qMatch("expenses",[e.category,e.paidTo,e.note,e.billNo,e.rejectReason].join(" ")));
   const rows=(tab==="pending"?base.filter(e=>expStatus(e)==="Pending"):tab==="rejected"?base.filter(e=>expStatus(e)==="Rejected"&&inP(e.date,R)):base.filter(e=>inP(e.date,R))).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
   const ok=rows.filter(expOk); const t=today(); const byCat={}; ok.forEach(e=>{ byCat[e.category||"Other"]=(byCat[e.category||"Other"]||0)+(+e.amount||0); }); const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
   const pend=pendingExp(); const noAppr=!expApprovers().length;
+  const outside=tab==="all"&&p!=="all"?base.filter(e=>expOk(e)&&!inP(e.date,R)):[]; const outT=outside.reduce((a,e)=>a+(+e.amount||0),0);
+  const outNote=outside.length?`<p class="muted" style="font-size:.84rem;margin:0">${outside.length} more approved expense${outside.length>1?"s":""} (${dm(outT)}) fall outside this period. <button type="button" class="btn sm ghost" data-lp="expenses" data-lpv="all">Show all time</button></p>`:"";
   return `<div class="head"><div><h1>Expenses</h1><p>Every running cost, with a photo of the receipt. ${noAppr?"":`An expense counts in the books only after ${esc(approverNames())} approves it.`}</p></div><button class="btn pri" data-new="expenses">Add expense</button></div>${accNote()}
   ${noAppr&&isAdmin()?`<div class="banner info" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>No expense approvers set.</b> Choose who approves expenses (for example the CEO and CFO).</span><a class="btn sm pri" href="#books" data-btab="settings">Choose approvers</a></div>`:""}
   ${isExpApprover()&&pend.length?`<div class="banner" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>${pend.length} expense${pend.length>1?"s":""} waiting for your approval</b> · ${dm(pend.reduce((a,e)=>a+(+e.amount||0),0))}</span>${tab!=="pending"?`<button class="btn sm pri" data-etab="pending">Review now</button>`:""}</div>`:""}
   ${tabs(tab,[["all","All"],["pending","Waiting approval",pend.length||""],["rejected","Rejected"]],"data-etab")}
   <div class="acc-toolbar">${searchBox("expenses","Search category, paid to or note")}<button class="btn sm ghost" data-csv="expenses">Export CSV</button></div>${tab==="pending"?"":periodSeg(p,`data-lp="expenses" data-lpv`)}
   ${tab==="all"?`<div class="mini-kpis">${kpi("Today (approved)",dm(st.expenses.filter(e=>e.date===t&&expOk(e)).reduce((a,e)=>a+(+e.amount||0),0)))}${kpi("Approved this period",dm(ok.reduce((a,e)=>a+(+e.amount||0),0)),ok.length+" entries")}${kpi("Waiting approval",dm(pend.reduce((a,e)=>a+(+e.amount||0),0)),pend.length+" entries",pend.length?"--status-warning":"")}${kpi(TAXL()+" to claim",dm(ok.reduce((a,e)=>a+(+e.tax||0),0)))}${kpi("Biggest",cats[0]?esc(cats[0][0]):"–",cats[0]?dm(cats[0][1]):"")}</div>`:""}
+  ${outNote}
   ${tab==="all"&&cats.length>1?`<div class="panel"><h2>Approved, by category</h2><div class="list">${cats.map(([c,v])=>`<div class="li"><div class="grow"><b>${esc(c)}</b><div class="pbar"><i style="width:${Math.round(v*100/cats[0][1])}%;background:var(--status-warning,#d89b2b)"></i></div></div><b class="num">${dm(v)}</b></div>`).join("")}</div></div>`:""}
   ${rows.length?`<div class="tbl-wrap"><table class="acc-t"><thead><tr><th>Date</th><th>Category</th><th>Paid to</th><th>Paid from</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(e=>`<tr class="click" data-edit="expenses:${e.id}"><td>${fmtDate(e.date)}</td><td><b>${esc(e.category||"")}</b>${e.note?`<div class="sub">${esc(e.note.slice(0,70))}</div>`:""}${expStatus(e)==="Rejected"&&e.rejectReason?`<div class="sub" style="color:var(--status-error)">Rejected: ${esc(e.rejectReason)}</div>`:""}</td><td>${esc(e.paidTo||"")}${e.billNo?`<div class="sub mono">${esc(e.billNo)}</div>`:""}</td><td>${esc(paidFromLabel(e.acct))}${(e.acct||"").startsWith("person:")?` <span class="pill info">to repay</span>`:""}<div class="sub">${esc(e.method||"")}${e.assignedTo?" · "+esc(personName(e.assignedTo)):e.createdBy?" · "+esc(personName(e.createdBy)):""}</div></td><td class="num"><b>${dm(e.amount)}</b>${+e.tax?`<div class="sub">${TAXL()} ${nf(e.tax)}</div>`:""}${filesFor("expenses",e.id).length?`<div class="sub">📎 ${filesFor("expenses",e.id).length>1?filesFor("expenses",e.id).length+" files":"receipt"}</div>`:""}${billPill(e)}</td><td>${expPill(e)}</td><td>${expActions(e)}</td></tr>`).join("")}</tbody></table></div>`
   :`<div class="panel"><div class="empty"><b>${tab==="pending"?"Nothing waiting for approval":"Nothing in this period"}</b>${tab==="pending"?"New expenses from the team show up here for approval.":"Add each expense the day it happens, with a photo of the receipt."}</div></div>`}`; };
