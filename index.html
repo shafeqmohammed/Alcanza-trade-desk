@@ -856,6 +856,14 @@ select[multiple]{height:auto;padding:4px}
 .fshare{margin:0 0 10px}
 @media print{.fviewer,.fstage{display:none!important}}
 @media (max-width:820px){.fviewer{width:100%}.fbody{max-height:62vh;padding:6px}.fgrid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}}
+.ds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-bottom:6px}
+.ds-card .ph{margin-bottom:8px}.ds-kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+.ds-kv>div{display:flex;flex-direction:column;gap:2px;min-width:0}.ds-kv small{color:var(--muted,#6b6b6b);font-size:.72rem}.ds-kv b{font-size:1rem}.ds-kv .sub{font-size:.74rem}
+.ds-sug{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:6px;font-size:.86rem}.ds-sug li{display:flex;gap:8px;align-items:flex-start}
+.ds-sug .dot{flex:none;width:8px;height:8px;border-radius:50%;margin-top:6px;background:#8a8a8a}.ds-sug .dot.ok{background:#1f9d55}.ds-sug .dot.warn{background:#d97706}.ds-sug .dot.bad{background:#d92d20}.ds-sug .dot.info{background:#3b6fd8}
+.ds-ai{font-size:.84rem;border-left:3px solid currentColor;padding:4px 0 4px 10px;margin:4px 0 8px;display:grid;gap:3px}
+.ds-actions ol{margin:4px 0 0;padding-left:20px;display:grid;gap:4px}
+@media (max-width:520px){.ds-kv{grid-template-columns:1fr 1fr}}
 
 @media (max-width:820px){
  #mform.acc-ed{display:block;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
@@ -1710,6 +1718,7 @@ function bindView(r){
   const fr=$("#f-reg"); if(fr) fr.onchange=()=>{ui.regF=fr.value;render();};
   v.querySelectorAll("[data-study]").forEach(a=>a.onclick=ev=>{ev.preventDefault();openStudy(a.dataset.study);});
   const msg_=$("#ms-go"); if(msg_) msg_.onclick=writeStudy; const og=$("#op-go"); if(og) og.onclick=findOpps;
+  if(r==="studies") bindDailyStudy();
   if(r==="trade") bindTrade();
   if(r==="tools") bindTools();
   if(r==="settings") bindSettings();
@@ -2003,8 +2012,9 @@ const STUDY_SECTIONS=[["summary","Summary"],["demand","Demand & market size"],["
 const safeUrl=u=>/^https:\/\//i.test(u||"")?u:"";
 VIEWS.studies = ()=>{
   const rows=st.studies.slice().sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""));
-  const opp=rows.filter(r=>r.kind==="opportunities"), studies=rows.filter(r=>r.kind!=="opportunities");
-  return `<div class="head"><div><h1>Market studies</h1><p>Demand, prices, competition and rules for each product and market, plus opportunities spotted from your own pipeline.</p></div></div>
+  const opp=rows.filter(r=>r.kind==="opportunities"), studies=rows.filter(r=>r.kind!=="opportunities"&&r.kind!=="daily");
+  return `<div class="head"><div><h1>Market studies</h1><p>A fresh study of India and Dubai prices every morning, with suggestions, plus deeper studies for each product and market.</p></div>${isManager()?`<div class="row"><button class="btn" id="ds-now">Run today's study now</button></div>`:""}</div>
+  ${dailyStudyPanel()}
   <div class="grid2">
    <div class="panel"><h2>Study a product in a market</h2>
     ${sampleApi?`<div class="form"><label>Product<input id="ms-prod" list="ms-prods" placeholder="Teja S17 dry red chilli"><datalist id="ms-prods">${[...st.products.map(p=>p.name),...LIBRARY.map(l=>l[0])].map(n=>`<option value="${esc(n)}">`).join("")}</datalist></label>
@@ -2022,6 +2032,53 @@ VIEWS.studies = ()=>{
   ${studies.length?`<div class="links" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">${studies.map(r=>`<a class="lk" href="#" data-study="${r.id}"><div class="row" style="justify-content:space-between"><b>${esc(r.title)}</b>${r.score?`<span class="pill ${r.score>=7?"ok":r.score>=5?"warn":"bad"}">${esc(r.score)}/10</span>`:""}</div><span>${esc((r.summary||"").slice(0,180))}${(r.summary||"").length>180?"…":""}</span><div class="muted" style="font-size:.72rem;margin-top:6px">${r.method==="researched"?"Researched from web sources":"Written by Claude"} · ${byLine(r)}</div></a>`).join("")}</div>`
    :`<div class="panel"><div class="empty"><b>No market studies yet</b>Pick a product and a market above to write the first one.</div></div>`}`;
 };
+
+/* ---- Daily market study (written every morning by the market-study Edge Function) ---- */
+const dailyStudies=()=>st.studies.filter(r=>r.kind==="daily"&&r.day).sort((a,b)=>b.day.localeCompare(a.day));
+const TONE={good:"ok",warn:"warn",bad:"bad",info:"info"};
+const pctTxt=n=>n==null||!isFinite(n)?"–":`${n>0?"+":""}${(+n).toFixed(1)}%`;
+const rupees=n=>n==null?"–":"₹"+Math.round(+n).toLocaleString("en-IN");
+function dailyCard(p,ai){
+  const a=(ai||[]).find(x=>(x.product||"").toLowerCase()===(p.label||"").toLowerCase());
+  const gap=p.spread; const gapTone=gap==null?"":gap>=15?"ok":gap>=0?"warn":"bad";
+  return `<div class="panel ds-card"><div class="ph"><h2>${esc(p.label)}</h2><span class="pill ${p.score>=7?"ok":p.score>=5?"warn":"bad"}">${esc(p.score)}/10</span></div>
+   <div class="ds-kv">
+    <div><small>India</small><b>${p.india?rupees(p.india.now)+"<span class='muted'>/kg</span>":"–"}</b>${p.india?`<span class="sub">7d ${pctTxt(p.india.ch7)}</span>`:`<span class="sub muted">no price</span>`}</div>
+    <div><small>Dubai wholesale</small><b>${p.dubai?rupees(p.dubai.nowInr)+"<span class='muted'>/kg</span>":"–"}</b>${p.dubai?`<span class="sub">AED ${esc(p.dubai.nowAed)} · 7d ${pctTxt(p.dubai.ch7)}</span>`:`<span class="sub muted">no free source</span>`}</div>
+    <div><small>Landed in Dubai</small><b>${p.landed?rupees(p.landed.landed)+"<span class='muted'>/kg</span>":"–"}</b>${gap!=null?`<span class="pill ${gapTone}">Gap ${pctTxt(gap)}</span>`:""}</div>
+   </div>
+   ${a?`<div class="ds-ai"><b>Analyst view</b> <span class="pill">${esc(a.confidence)}</span><div>${esc(a.view)}</div><div><b>Do:</b> ${esc(a.action)} <span class="muted">(${esc(a.timing)})</span></div></div>`:""}
+   ${(p.suggestions||[]).length?`<ul class="ds-sug">${p.suggestions.slice(0,3).map(x=>`<li><span class="dot ${TONE[x.tone]||"info"}"></span>${esc(x.text)}</li>`).join("")}</ul>`:`<p class="muted" style="margin:6px 0 0;font-size:.82rem">Prices steady. Nothing to act on today.</p>`}
+   ${(p.news||[]).length?`<details class="sub"><summary>${p.news.length} news item${p.news.length>1?"s":""}</summary>${p.news.map(n=>`<div>${n.link&&safeUrl(n.link)?`<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>`:esc(n.title)} <span class="muted">${esc(n.source||"")}</span></div>`).join("")}</details>`:""}
+  </div>`;
+}
+function dailyStudyPanel(){
+  const all=dailyStudies(); const sel=all.find(r=>r.day===ui.dsDay)||all[0];
+  if(!sel) return `<div class="panel"><div class="ph"><h2>Today's market study</h2></div><div class="empty"><b>No daily study yet</b>The first study is written after the morning price run (11:50 India time).${isManager()?" Press Run today's study now to write one straight away.":""}</div></div>`;
+  const ai=sel.ai&&sel.ai.products; const aiOn=sel.method==="daily+claude";
+  return `<div class="panel"><div class="ph"><div><h2>${sel.day===today()?"Today's market study":"Market study"} · ${esc(fmtDay(sel.day,{weekday:"short",day:"numeric",month:"short"}))}</h2>
+     <span class="muted" style="font-size:.78rem">${aiOn?"Prices and rules, with an analyst view by Claude":"Worked out from today's prices, trends, landed cost, news and your enquiries"}</span></div>
+    <div class="row">${all.length>1?`<select id="ds-day" aria-label="Study date">${all.slice(0,60).map(r=>`<option value="${r.day}" ${r.day===sel.day?"selected":""}>${esc(fmtDay(r.day,{day:"numeric",month:"short"}))}</option>`).join("")}</select>`:""}<a href="#" class="btn sm ghost" data-study="${sel.id}">Full study</a></div></div>
+   <p style="margin:0 0 10px">${esc(sel.summary||"")}</p>
+   ${(sel.actions||[]).length?`<div class="ds-actions"><b>Suggested moves</b><ol>${sel.actions.slice(0,5).map(x=>`<li>${esc(x)}</li>`).join("")}</ol></div>`:""}
+   ${sel.risks?`<p class="tnote"><span class="pill warn">Watch</span> ${esc(String(sel.risks).split("\n")[0])}</p>`:""}
+  </div>
+  <div class="ds-grid">${(sel.products||[]).map(p=>dailyCard(p,ai)).join("")}</div>
+  <p class="muted tnote">Landed cost uses your shipping-tool defaults (container ${esc(sel.assumptions?.containerMT||14)} MT, freight US$${esc(sel.assumptions?.freightUsd||0)}, UAE duty ${esc(sel.assumptions?.uaeDutyPct||5)}%). Suggestions are signals from public prices, not guarantees: confirm with suppliers and buyers before you commit money.</p>`;
+}
+function todaysMoves(max=3){
+  const d=dailyStudies()[0]; if(!d||!(d.actions||[]).length) return "";
+  return `<div class="panel"><div class="ph"><h2>Market suggestions</h2><a class="btn sm ghost" href="#studies">Daily study</a></div>
+   <div class="list">${d.actions.slice(0,max).map(x=>`<div class="li"><span class="pill info">Move</span><div class="grow">${esc(x)}</div></div>`).join("")}</div>
+   <p class="muted tnote">${esc(fmtDay(d.day,{day:"numeric",month:"short"}))} market study</p></div>`;
+}
+function bindDailyStudy(){
+  const sd=$("#ds-day"); if(sd) sd.onchange=()=>{ ui.dsDay=sd.value; render(); };
+  const b=$("#ds-now"); if(b) b.onclick=async()=>{ b.disabled=true; b.textContent="Studying…";
+    const {data,error}=await sb.functions.invoke("market-study",{body:{trigger:"app"},headers:{"x-region":"ap-south-1"}});
+    if(error) toast("Couldn't run the study: "+error.message); else if(data?.throttled) toast("Studied less than 30 minutes ago. Showing the latest."); else toast(data?.ok?"Today's market study is ready":"The study ran into a problem: "+(data?.error||""));
+    const {data:rows}=await sb.from("studies").select("*").like("id","daily-%"); (rows||[]).forEach(r=>upsertLocal("studies",rowToRec(r))); ui.dsDay=null; render(); };
+}
 function oppList(o){
   return `<div class="list" style="margin-top:10px">${(o.items||[]).map(i=>`<div class="li"><span class="pill ${i.potential==="High"?"ok":i.potential==="Medium"?"warn":""}">${esc(i.potential||"")}</span><div class="grow"><b>${esc(i.title)}</b><div class="sub muted">${esc(i.why||"")}</div>${i.action?`<div class="sub" style="margin-top:2px"><b>Next step:</b> ${esc(i.action)}</div>`:""}</div></div>`).join("")}</div>
    <p class="muted" style="font-size:.74rem;margin:6px 0 0">${byLine(o)} · suggestions, not guarantees</p>`;
@@ -2029,12 +2086,12 @@ function oppList(o){
 function openStudy(id){
   const r=byId("studies",id); if(!r) return;
   $("#overlay").innerHTML=`<div class="scrim" id="scrim"><aside class="drawer" role="dialog" aria-modal="true" aria-label="Market study">
-   <div class="ph"><div style="min-width:0"><div class="row"><span class="pill info">${r.method==="researched"?"Researched":"Written by Claude"}</span>${r.score?`<span class="pill ${r.score>=7?"ok":r.score>=5?"warn":"bad"}">Opportunity ${esc(r.score)}/10</span>`:""}${r.confidence?`<span class="pill">Confidence: ${esc(r.confidence)}</span>`:""}</div><h1 style="margin-top:6px">${esc(r.title)}</h1><p class="muted" style="margin:4px 0 0;font-size:.8rem">${byLine(r)}</p></div><button class="btn ghost" data-close>Close</button></div>
+   <div class="ph"><div style="min-width:0"><div class="row"><span class="pill info">${r.kind==="daily"?(r.method==="daily+claude"?"Daily study · prices + Claude":"Daily study · from live prices"):r.method==="researched"?"Researched":"Written by Claude"}</span>${r.score?`<span class="pill ${r.score>=7?"ok":r.score>=5?"warn":"bad"}">Opportunity ${esc(r.score)}/10</span>`:""}${r.confidence?`<span class="pill">Confidence: ${esc(r.confidence)}</span>`:""}</div><h1 style="margin-top:6px">${esc(r.title)}</h1><p class="muted" style="margin:4px 0 0;font-size:.8rem">${byLine(r)}</p></div><button class="btn ghost" data-close>Close</button></div>
    ${STUDY_SECTIONS.filter(([k])=>r[k]).map(([k,t])=>`<div class="panel"><h2>${t}</h2><p style="margin:0;white-space:pre-wrap">${esc(r[k])}</p></div>`).join("")}
    ${(r.opportunities||[]).length?`<div class="panel"><h2>Opportunities</h2><ul style="margin:0;padding-left:18px">${r.opportunities.map(x=>`<li style="margin-bottom:6px">${esc(x)}</li>`).join("")}</ul></div>`:""}
    ${(r.actions||[]).length?`<div class="panel"><h2>What to do next</h2><ol style="margin:0;padding-left:18px">${r.actions.map(x=>`<li style="margin-bottom:6px">${esc(x)}</li>`).join("")}</ol></div>`:""}
    ${(r.sources||[]).length?`<div class="panel"><h2>Sources</h2><div class="list">${r.sources.filter(x=>safeUrl(x.url)).map(x=>`<a href="${esc(x.url)}" target="_blank" rel="noopener" class="li" style="text-decoration:none">${esc(x.title||x.url)}</a>`).join("")}</div></div>`:""}
-   <p class="muted" style="font-size:.78rem;margin:0">${r.method==="researched"?"Figures come from the listed web pages, several of which are trader blogs. Check key numbers against Spices Board, DGCIS or Trade Map before relying on them.":"Written from Claude's general knowledge, without live data. Treat numbers and predictions as estimates and check them before you commit money."}</p>
+   <p class="muted" style="font-size:.78rem;margin:0">${r.kind==="daily"?"Worked out from public India and Dubai prices, your shipping-tool cost defaults, news and enquiries. Landed cost is an estimate: check freight and duty for each deal.":r.method==="researched"?"Figures come from the listed web pages, several of which are trader blogs. Check key numbers against Spices Board, DGCIS or Trade Map before relying on them.":"Written from Claude's general knowledge, without live data. Treat numbers and predictions as estimates and check them before you commit money."}</p>
    <div class="row"><button class="btn danger" id="st-del">Delete study</button></div>
   </aside></div>`;
   bindOverlay();
@@ -2595,6 +2652,7 @@ VIEWS.brief=()=>{
    ${day!==today()?`<button class="btn" data-bday="0">Today</button>`:""}${isManager()?`<button class="btn" id="feed-now">Fetch now</button>`:""}</div></div>
   <div class="panel"><div class="ph"><h2>Suggestions</h2><span class="pill ${open.length?"info":"ok"}">${open.length} open · ${done.length} done</span></div>
    ${I.length?`<div class="list">${[...open,...done].map(insightRow).join("")}</div>`:`<div class="empty"><b>No suggestions for this day</b>Suggestions are written each morning from your deals, follow-ups, rates and prices.</div>`}</div>
+  ${todaysMoves(3)}
   <div class="grid2"><div class="panel"><div class="ph"><h2>Currency rates</h2><span class="muted" style="font-size:.8rem">ExchangeRate-API, daily</span></div>${fxTable(day)}</div>
    <div class="panel"><div class="ph"><h2>India market prices</h2><span class="muted" style="font-size:.8rem">Agmarknet · Spices Board</span></div>${priceTable(day,"IN")}</div></div>
   <div class="panel"><div class="ph"><h2>Dubai market prices</h2><span class="muted" style="font-size:.8rem">Al Aweer wholesale market</span></div>${priceTable(day,"AE")}</div>
@@ -2684,7 +2742,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.12.0";
+const APP_VERSION="1.13.0";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
