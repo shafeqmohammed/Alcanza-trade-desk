@@ -16,6 +16,7 @@ const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const IMG = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const MAX_IMG = 3_700_000, MAX_PDF = 20_000_000;
+const friendly = (m: string) => /credit balance is too low/i.test(m) ? "Bill reading is paused: the Anthropic account has no credit. Add credit at console.anthropic.com > Plans & Billing." : /invalid x-api-key|authentication_error/i.test(m) ? "Bill reading is paused: the ANTHROPIC_API_KEY in Supabase is not valid." : m;
 
 const num = z.number().nullable();
 const Bill = z.object({
@@ -56,6 +57,13 @@ Copy what is printed. Never guess or calculate a value that is not on the bill: 
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
+    // Health check, no sign-in needed and no cost: is the ANTHROPIC_API_KEY secret set and accepted?
+    if (new URL(req.url).searchParams.get("ping") === "1") {
+      const k = (Deno.env.get("ANTHROPIC_API_KEY") || "").trim();
+      if (!k) return json({ ok: false, keySet: false });
+      try { const m = await new Anthropic({ apiKey: k, timeout: 20_000 }).models.retrieve("claude-opus-5-5"); return json({ ok: true, keySet: true, model: m.id }); }
+      catch (e) { return json({ ok: false, keySet: true, error: friendly((e as Error).message).slice(0, 200) }); }
+    }
     const auth = req.headers.get("Authorization") || "";
     const user = createClient(URL_, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: who } = await user.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
@@ -102,6 +110,6 @@ Deno.serve(async req => {
     if (res.stop_reason === "refusal" || !res.parsed_output) return json({ ok: false, error: "The bill could not be read (" + res.stop_reason + ")." }, 422);
     return json({ ok: true, model: res.model, bill: res.parsed_output });
   } catch (e) {
-    return json({ ok: false, error: (e as Error).message }, 500);
+    return json({ ok: false, error: friendly((e as Error).message) }, 500);
   }
 });
