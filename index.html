@@ -947,6 +947,33 @@ select[multiple]{height:auto;padding:4px}
  .acc-search{max-width:none}
 }
 @media print{ #printdoc .rep-t{width:100%;border-collapse:collapse} #printdoc .rep-t td,#printdoc .rep-t th{border-bottom:1px solid #bbb;padding:4px 6px} #printdoc .rep-t .num{text-align:right} #printdoc button,#printdoc input,#printdoc select,#printdoc .acc-toolbar,#printdoc .acc-period{display:none!important} #printdoc a{color:#000;text-decoration:none} #printdoc .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px} #printdoc .mini-kpis{display:flex;gap:16px} #printdoc .mini-kpis span{display:block;font-size:8pt;color:#555} }
+
+/* 1.14 bill reading */
+.bc-box{border:1px solid var(--border-default,#ddd)}
+.bc-box .ph{margin-bottom:6px}
+.bc-read{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px;margin:4px 0 8px;font-size:.84rem}
+.bc-read div{display:flex;flex-direction:column}.bc-read span{color:var(--text-secondary,#666);font-size:.74rem}.bc-read b{font-weight:600;word-break:break-word}
+.bc-sum{font-weight:600;margin:10px 0 4px;font-size:.9rem}.bc-sum.bad{color:var(--status-error)}.bc-sum.warn{color:var(--status-warning)}.bc-sum.ok{color:var(--status-success)}
+.bc-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:.84rem}
+.bc-list li{display:flex;gap:8px;align-items:flex-start;padding:5px 8px;border-radius:8px;background:var(--bg-muted,#f5f5f5)}
+.bc-list li span{flex:1}.bc-list li i{font-style:normal;font-weight:700;width:14px;flex:none;text-align:center}
+.bc-list li.bad{background:var(--bg-brand-subtle,#fdecec)}.bc-list li.bad i{color:var(--status-error)}
+.bc-list li.warn{background:var(--bg-warning-subtle,#fff7e6)}.bc-list li.warn i{color:var(--status-warning)}
+.bc-list li.ok i{color:var(--status-success)}.bc-list li .btn{flex:none}
+#mform label.bc-need input,#mform label.bc-need select{border-color:var(--status-warning)!important;background:var(--bg-warning-subtle,#fff7e6)!important}
+#mform label.bc-ok input,#mform label.bc-ok select{border-color:var(--status-success)!important}
+.bc-chip{margin-left:8px;font:600 11px/18px var(--font-sans,inherit);padding:0 8px;border-radius:20px;border:1px solid var(--status-warning);background:var(--bg-warning-subtle,#fff7e6);color:var(--text-primary,#222);cursor:pointer}
+.bc-chip.on{border-color:var(--status-success);background:var(--bg-success-subtle,#eaf7ee)}
+label.bc-confirm{margin-top:10px;padding:8px;border-radius:8px}label.bc-confirm.bc-need{background:var(--bg-warning-subtle,#fff7e6)}
+.bc-choose{display:flex;flex-direction:column;gap:10px}
+.bc-opt{display:flex;flex-direction:column;gap:3px;text-align:left;padding:14px 16px;border:1px solid var(--border-default,#ddd);border-radius:12px;background:var(--bg-default,#fff);cursor:pointer;font:inherit;color:inherit}
+.bc-opt b{font-size:1rem}.bc-opt span{font-size:.84rem;color:var(--text-secondary,#666)}
+.bc-opt.pri{border-color:var(--brand,#c8102e);box-shadow:0 0 0 1px var(--brand,#c8102e) inset}
+.bc-opt:hover{background:var(--bg-muted,#f5f5f5)}.bc-opt.off{opacity:.45;pointer-events:none}
+.bc-busy{margin-top:10px;font-size:.86rem}
+.bc-q{display:flex;flex-wrap:wrap;gap:6px}.bc-qx{border:0;background:none;cursor:pointer;padding:0 2px;color:inherit}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:bcspin .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes bcspin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -2743,7 +2770,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.13.3";
+const APP_VERSION="1.14.0";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
@@ -3874,7 +3901,7 @@ function docTable(coll,rows,opts={}){ const isS=coll==="sales";
   if(!rows.length) return `<div class="panel"><div class="empty"><b>${opts.emptyT||"Nothing here yet"}</b>${opts.empty||""}</div></div>`;
   return `<div class="tbl-wrap"><table class="acc-t"><thead><tr><th>Date</th><th>No.</th><th>${isS?"Customer":"Supplier"}</th><th class="num">Amount</th>${opts.noDue?"":`<th class="num">Balance</th>`}<th>Status</th><th></th></tr></thead><tbody>
   ${rows.map(d=>{ const c=docCalc(coll,d), due=docDue(coll,d), [sl,tone]=docStatus(coll,d), pty=partyOfDoc(coll,d), t=docTypeOf(coll,d);
-    return `<tr class="click" data-doc="${coll}:${d.id}"><td>${fmtDate(d.date)}${d.dueDate&&due>0?`<div class="sub">due ${fmtDate(d.dueDate)}</div>`:""}</td><td class="mono">${esc(d.no||"")}${d.billNo?`<div class="sub">${esc(d.billNo)}</div>`:""}</td>
+    return `<tr class="click" data-doc="${coll}:${d.id}"><td>${fmtDate(d.date)}${d.dueDate&&due>0?`<div class="sub">due ${fmtDate(d.dueDate)}</div>`:""}</td><td class="mono">${esc(d.no||"")}${d.billNo?`<div class="sub">${esc(d.billNo)}</div>`:""}${coll==="purchases"?billPill(d):""}</td>
      <td><b>${esc(pty?.name||(isS?"Walk-in customer":"–"))}</b><div class="sub">${esc(c.lines.map(l=>byId("stock_items",l.itemId)?.name||l.desc).filter(Boolean).slice(0,2).join(", "))}${c.lines.length>2?" +"+(c.lines.length-2):""}</div></td>
      <td class="num"><b>${dm(c.total)}</b>${c.tax?`<div class="sub">${TAXL()} ${nf(c.tax)}</div>`:""}</td>${opts.noDue?"":`<td class="num">${due>0?dm(due):"–"}</td>`}<td><span class="pill ${tone}">${sl}</span></td>
      <td><div class="row" style="flex-wrap:nowrap">${t==="invoice"&&due>0?`<button class="btn sm" data-acc-new="pay-in" data-party="${d.shopId||""}" data-doc-pay="${d.id}">Receive</button>`:""}${t==="bill"&&due>0?`<button class="btn sm" data-acc-new="pay-out" data-party="${d.supplierId||""}" data-doc-pay="${d.id}">Pay</button>`:""}${t==="quote"&&d.status!=="Converted"?`<button class="btn sm" data-quote2inv="${d.id}">Make invoice</button>`:""}<button class="btn sm ghost" data-docprint="${coll}:${d.id}">Print</button></div></td></tr>`; }).join("")}</tbody></table></div>`; }
@@ -3958,7 +3985,7 @@ VIEWS.expenses=()=>{ const tab=ui.eTab||(isExpApprover()&&pendingExp().length?"p
   <div class="acc-toolbar">${searchBox("expenses","Search category, paid to or note")}<button class="btn sm ghost" data-csv="expenses">Export CSV</button></div>${tab==="pending"?"":periodSeg(p,`data-lp="expenses" data-lpv`)}
   ${tab==="all"?`<div class="mini-kpis">${kpi("Today (approved)",dm(st.expenses.filter(e=>e.date===t&&expOk(e)).reduce((a,e)=>a+(+e.amount||0),0)))}${kpi("Approved this period",dm(ok.reduce((a,e)=>a+(+e.amount||0),0)),ok.length+" entries")}${kpi("Waiting approval",dm(pend.reduce((a,e)=>a+(+e.amount||0),0)),pend.length+" entries",pend.length?"--status-warning":"")}${kpi(TAXL()+" to claim",dm(ok.reduce((a,e)=>a+(+e.tax||0),0)))}${kpi("Biggest",cats[0]?esc(cats[0][0]):"–",cats[0]?dm(cats[0][1]):"")}</div>`:""}
   ${tab==="all"&&cats.length>1?`<div class="panel"><h2>Approved, by category</h2><div class="list">${cats.map(([c,v])=>`<div class="li"><div class="grow"><b>${esc(c)}</b><div class="pbar"><i style="width:${Math.round(v*100/cats[0][1])}%;background:var(--status-warning,#d89b2b)"></i></div></div><b class="num">${dm(v)}</b></div>`).join("")}</div></div>`:""}
-  ${rows.length?`<div class="tbl-wrap"><table class="acc-t"><thead><tr><th>Date</th><th>Category</th><th>Paid to</th><th>Paid from</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(e=>`<tr class="click" data-edit="expenses:${e.id}"><td>${fmtDate(e.date)}</td><td><b>${esc(e.category||"")}</b>${e.note?`<div class="sub">${esc(e.note.slice(0,70))}</div>`:""}${expStatus(e)==="Rejected"&&e.rejectReason?`<div class="sub" style="color:var(--status-error)">Rejected: ${esc(e.rejectReason)}</div>`:""}</td><td>${esc(e.paidTo||"")}${e.billNo?`<div class="sub mono">${esc(e.billNo)}</div>`:""}</td><td>${esc(paidFromLabel(e.acct))}${(e.acct||"").startsWith("person:")?` <span class="pill info">to repay</span>`:""}<div class="sub">${esc(e.method||"")}${e.assignedTo?" · "+esc(personName(e.assignedTo)):e.createdBy?" · "+esc(personName(e.createdBy)):""}</div></td><td class="num"><b>${dm(e.amount)}</b>${+e.tax?`<div class="sub">${TAXL()} ${nf(e.tax)}</div>`:""}${filesFor("expenses",e.id).length?'<div class="sub">📎 receipt</div>':""}</td><td>${expPill(e)}</td><td>${expActions(e)}</td></tr>`).join("")}</tbody></table></div>`
+  ${rows.length?`<div class="tbl-wrap"><table class="acc-t"><thead><tr><th>Date</th><th>Category</th><th>Paid to</th><th>Paid from</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(e=>`<tr class="click" data-edit="expenses:${e.id}"><td>${fmtDate(e.date)}</td><td><b>${esc(e.category||"")}</b>${e.note?`<div class="sub">${esc(e.note.slice(0,70))}</div>`:""}${expStatus(e)==="Rejected"&&e.rejectReason?`<div class="sub" style="color:var(--status-error)">Rejected: ${esc(e.rejectReason)}</div>`:""}</td><td>${esc(e.paidTo||"")}${e.billNo?`<div class="sub mono">${esc(e.billNo)}</div>`:""}</td><td>${esc(paidFromLabel(e.acct))}${(e.acct||"").startsWith("person:")?` <span class="pill info">to repay</span>`:""}<div class="sub">${esc(e.method||"")}${e.assignedTo?" · "+esc(personName(e.assignedTo)):e.createdBy?" · "+esc(personName(e.createdBy)):""}</div></td><td class="num"><b>${dm(e.amount)}</b>${+e.tax?`<div class="sub">${TAXL()} ${nf(e.tax)}</div>`:""}${filesFor("expenses",e.id).length?`<div class="sub">📎 ${filesFor("expenses",e.id).length>1?filesFor("expenses",e.id).length+" files":"receipt"}</div>`:""}${billPill(e)}</td><td>${expPill(e)}</td><td>${expActions(e)}</td></tr>`).join("")}</tbody></table></div>`
   :`<div class="panel"><div class="empty"><b>${tab==="pending"?"Nothing waiting for approval":"Nothing in this period"}</b>${tab==="pending"?"New expenses from the team show up here for approval.":"Add each expense the day it happens, with a photo of the receipt."}</div></div>`}`; };
 async function decideExpense(id,ok,reason){ const e=byId("expenses",id); if(!e) return; if(!isExpApprover()){ toast("Only "+approverNames()+" can approve expenses."); return; }
   try{ await save("expenses",id,{...strip(e),status:ok?"Approved":"Rejected",decidedBy:myId,decidedAt:new Date().toISOString(),rejectReason:ok?"":(reason||"")}); toast(ok?"Approved · added to the books":"Rejected"); }catch(_){} }
@@ -3993,6 +4020,198 @@ document.addEventListener("click",ev=>{ const t=ev.target;
       const _save=save; save=async(c,i,data)=>{ save=_save; if(c==="expenses"&&expApprovers().length){ if(appr) Object.assign(data,{status:"Approved",decidedBy:myId,decidedAt:new Date().toISOString(),rejectReason:""}); else Object.assign(data,{status:"Pending",decidedBy:"",decidedAt:"",rejectReason:""}); } return _save(c,i,data); };
       try{ await sub(ev); } finally{ save=_save; } };
     return r; }; }
+
+/* ---- 1.14 Bills: upload a bill, fill the form from it, check every field, cross-check the GST; attach several files ---- */
+const GST_CH="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const gNorm=g=>String(g||"").toUpperCase().replace(/[^0-9A-Z]/g,"");
+function gstinCheck(g){ g=gNorm(g); if(!g) return {ok:null};
+  if(!/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return {ok:false,g,why:"it isn't in the GSTIN format (15 characters, like 32ABCDE1234F1Z5)"};
+  let s=0; for(let i=0;i<14;i++){ const p=GST_CH.indexOf(g[i])*(i%2?2:1); s+=Math.floor(p/36)+p%36; }
+  if(GST_CH[(36-s%36)%36]!==g[14]) return {ok:false,g,why:"its check digit is wrong, so a character is misread or mistyped"};
+  const state=IN_STATES.find(x=>x[0]===g.slice(0,2))?.[1]; if(!state) return {ok:false,g,why:"state code "+g.slice(0,2)+" doesn't exist"};
+  return {ok:true,g,state}; }
+const billTax=b=>r2((+b.cgst||0)+(+b.sgst||0)+(+b.igst||0)+(+b.cess||0));
+const normNo=x=>String(x||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+const nameLike=(a,b)=>{ const n=x=>String(x||"").toLowerCase().replace(/[^a-z0-9]/g,""); a=n(a); b=n(b); return !!a&&!!b&&(a.includes(b.slice(0,8))||b.includes(a.slice(0,8))); };
+const BILL={stage:null,queue:[]};   // stage: what to add to the record and upload once it's saved; queue: files picked before the first save
+const b64Of=blob=>new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]); r.onerror=rej; r.readAsDataURL(blob); });
+async function billPayload(file){ const t=(file.type||"").toLowerCase();
+  if(t==="application/pdf"||/\.pdf$/i.test(file.name)){ if(file.size>20e6) throw new Error("The PDF is larger than 20 MB."); return {mime:"application/pdf",data:await b64Of(file)}; }
+  if(!t.startsWith("image/")) throw new Error("Use a photo or a PDF of the bill.");
+  const bmp=await createImageBitmap(file).catch(()=>null); if(!bmp) throw new Error("Couldn't open this photo. Try a JPG or PNG.");
+  const sc=Math.min(1,2200/Math.max(bmp.width,bmp.height)); const c=document.createElement("canvas"); c.width=Math.round(bmp.width*sc); c.height=Math.round(bmp.height*sc);
+  const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(bmp,0,0,c.width,c.height);
+  let q=.88, blob; do{ blob=await new Promise(r=>c.toBlob(r,"image/jpeg",q)); q-=.12; }while(blob&&blob.size>3.4e6&&q>.4);
+  return {mime:"image/jpeg",data:await b64Of(blob)}; }
+async function readBillFile(file,attId){ if(!sb) throw new Error("Sign in first.");
+  const body=attId?{attachmentId:attId}:await billPayload(file);
+  const {data,error}=await sb.functions.invoke("read-bill",{body});
+  if(error){ let m=error.message; try{ const j=await error.context?.json?.(); if(j?.error) m=j.error; }catch(_){} throw new Error(m); }
+  if(!data?.ok) throw new Error(data?.error||"Couldn't read the bill.");
+  if(!data.bill?.readable) throw new Error("This doesn't look like a bill, or it can't be read. Try a clearer photo.");
+  return data.bill; }
+
+// Cross-check the bill against what is entered (v) and against itself, your GSTIN and earlier records
+function billChecks(b,v,opt={}){ const out=[], add=(lvl,t,fix)=>out.push({lvl,t,fix}); const near=(a,c,tol=1)=>Math.abs((+a||0)-(+c||0))<=tol;
+  const gst=TAXMODE()==="GST", tax=billTax(b), home=DS().state||"";
+  if(b.total!=null&&"total" in v) near(v.total,b.total)?add("ok",`Total matches the bill (${nf(b.total)})`):add("bad",`Total: the bill says ${nf(b.total)}, entered ${nf(v.total)}`,opt.fix&&{k:opt.fix.total,v:b.total});
+  if(TAXMODE()!=="none"&&"tax" in v&&(tax||+v.tax)) near(v.tax,tax)?add("ok",`${TAXL()} matches the bill (${nf(tax)})`)
+    :add("bad",`${TAXL()}: the bill shows ${nf(tax)}${+b.cgst||+b.sgst?` (CGST ${nf(b.cgst)} + SGST ${nf(b.sgst)}${+b.igst?` + IGST ${nf(b.igst)}`:""})`:+b.igst?` (IGST ${nf(b.igst)})`:""}, entered ${nf(v.tax)}`,opt.fix&&{k:opt.fix.tax,v:tax});
+  if(b.taxable!=null&&"taxable" in v) near(v.taxable,b.taxable)?add("ok",`Taxable value matches (${nf(b.taxable)})`):add("bad",`Taxable value: the bill says ${nf(b.taxable)}, entered ${nf(v.taxable)}`);
+  if(b.total!=null&&b.taxable!=null){ const calc=r2(+b.taxable+tax+(+b.otherCharges||0)+(+b.roundOff||0)); if(!near(calc,b.total,1.5)) add("warn",`The bill's own figures don't add up: taxable ${nf(b.taxable)} + tax ${nf(tax)}${+b.otherCharges?` + other ${nf(b.otherCharges)}`:""}${+b.roundOff?` + round-off ${nf(b.roundOff)}`:""} = ${nf(calc)}, but its total is ${nf(b.total)}`); }
+  if(b.billNo&&"billNo" in v) normNo(v.billNo)===normNo(b.billNo)?add("ok","Bill number matches"):add("bad",`Bill no.: the bill says ${b.billNo}, entered ${v.billNo||"nothing"}`,opt.fix&&{k:opt.fix.billNo,v:b.billNo});
+  if(b.billDate&&"date" in v) v.date===b.billDate?add("ok","Date matches"):add("bad",`Date: the bill says ${fmtD(b.billDate)}, entered ${v.date?fmtD(v.date):"nothing"}`,opt.fix&&{k:opt.fix.date,v:b.billDate});
+  if(b.billDate&&b.billDate>today()) add("warn","The bill is dated in the future. Check the date.");
+  if(gst){ const vg=gstinCheck(b.vendorGstin);
+    if(vg.ok===false) add("bad",`Seller's GSTIN ${vg.g} is not valid: ${vg.why}.`); else if(vg.ok) add("ok",`Seller's GSTIN ${vg.g} is valid (${vg.state})`);
+    else if(tax>0) add("warn","GST is charged but the bill shows no seller GSTIN, so this GST can't be claimed back.");
+    const pg=gNorm(opt.partyGstin); if(vg.g&&pg&&pg!==vg.g) add("bad",`The supplier's GSTIN in your records (${pg}) is not the one on the bill (${vg.g})`);
+    if(vg.ok&&home&&tax>0){ const same=vg.state===home, hasI=+b.igst>0, hasCS=(+b.cgst||0)+(+b.sgst||0)>0;
+      if(same&&hasI) add("bad",`The seller is in ${vg.state}, like you, so the bill should charge CGST + SGST, not IGST`);
+      else if(!same&&hasCS&&!hasI) add("warn",`The seller is in ${vg.state} and you are in ${home}: an inter-state bill should charge IGST, not CGST + SGST (fine only if you bought it in ${vg.state})`);
+      else add("ok",same?"CGST + SGST is right for a seller in your state":"IGST is right for a seller in another state"); }
+    if(+b.cgst&&+b.sgst&&!near(b.cgst,b.sgst,0.05)) add("warn",`CGST (${nf(b.cgst)}) and SGST (${nf(b.sgst)}) should be equal`);
+    const mine=gNorm(DS().taxId), bg=gNorm(b.buyerGstin);
+    if(tax>0){ if(bg&&mine&&bg!==mine) add("bad",`The buyer GSTIN on the bill (${bg}) is not yours (${mine}), so the GST can't be claimed back`);
+      else if(!bg&&mine) add("warn","Your GSTIN is not on the bill, so its GST can't be claimed back as input credit");
+      else if(bg&&mine) add("ok","Your GSTIN is on the bill"); }
+    if(b.docKind&&b.docKind!=="tax_invoice"&&(+v.tax||0)>0) add("warn","This looks like a receipt, not a tax invoice. Only a tax invoice lets you claim GST back."); }
+  if(b.billNo){ const n=normNo(b.billNo);
+    const dE=st.expenses.find(e=>e.id!==opt.id&&normNo(e.billNo)===n&&(!b.vendorName||!e.paidTo||nameLike(e.paidTo,b.vendorName)||gNorm(e.billScan?.read?.vendorGstin)===gNorm(b.vendorGstin)));
+    const dP=st.purchases.find(p=>p.id!==opt.id&&normNo(p.billNo)===n); const d=dE||dP;
+    if(d) add("bad",`Bill no. ${b.billNo} is already recorded as ${dE?"an expense":"a purchase bill"} on ${fmtD(d.date)}. Make sure it isn't added twice`); }
+  if(b.unclear?.length) add("warn","Hard to read on the bill: "+b.unclear.join(", ")+". Compare these with the paper bill.");
+  const o={bad:0,warn:1,ok:2}; return out.sort((a,c)=>o[a.lvl]-o[c.lvl]); }
+function checksHtml(L){ const nb=L.filter(x=>x.lvl==="bad").length, nw=L.filter(x=>x.lvl==="warn").length;
+  return `<div class="bc-sum ${nb?"bad":nw?"warn":"ok"}">${nb?`${nb} difference${nb>1?"s":""} with the bill`:nw?`${nw} thing${nw>1?"s":""} to look at`:"Everything matches the bill"}</div>
+   <ul class="bc-list">${L.map((x,i)=>`<li class="${x.lvl}"><i>${x.lvl==="ok"?"✓":x.lvl==="bad"?"✕":"!"}</i><span>${esc(x.t)}</span>${x.fix?`<button type="button" class="btn sm" data-bcfix="${i}">Use the bill's</button>`:""}</li>`).join("")}</ul>`; }
+function billReadHtml(b,url){ const r=(l,v)=>v==null||v===""?"":`<div><span>${l}</span><b>${esc(String(v))}</b></div>`;
+  return `<div class="bc-read">${r("Seller",b.vendorName)}${r("Seller GSTIN",b.vendorGstin)}${r("Bill no.",b.billNo)}${r("Date",b.billDate?fmtD(b.billDate):"")}${r("Taxable",b.taxable!=null?nf(b.taxable):"")}${b.cgst!=null&&+b.cgst?r("CGST",nf(b.cgst)):""}${b.sgst!=null&&+b.sgst?r("SGST",nf(b.sgst)):""}${+b.igst?r("IGST",nf(b.igst)):""}${+b.cess?r("Cess",nf(b.cess)):""}${+b.otherCharges?r("Other charges",nf(b.otherCharges)):""}${r("Total",b.total!=null?nf(b.total):"")}${r("Your GSTIN on it",b.buyerGstin)}</div>${url?`<a href="${url}" target="_blank" rel="noopener" class="btn sm ghost">Open the bill</a>`:""}`; }
+const scanSummary=(b,checks,file,extra={})=>({read:{...b,items:(b.items||[]).slice(0,40)},file:file?.name||extra.file||"",readAt:new Date().toISOString(),by:myId,bad:checks.filter(x=>x.lvl==="bad").length,warn:checks.filter(x=>x.lvl==="warn").length,issues:checks.filter(x=>x.lvl!=="ok").map(x=>x.t).slice(0,12),...extra});
+function billPill(r){ const s=r.billScan; if(!s) return ""; return s.bad?`<div class="sub"><span class="pill bad">Bill: ${s.bad} difference${s.bad>1?"s":""}</span></div>`:s.warn?`<div class="sub"><span class="pill warn">Bill checked · ${s.warn} note${s.warn>1?"s":""}</span></div>`:`<div class="sub"><span class="pill ok">Bill checked</span></div>`; }
+
+// Files: several bills and documents per record; picked before the first save they wait in BILL.queue and go up after saving
+const queueHtml=()=>BILL.queue.length?`<div class="bc-q">${BILL.queue.map((f,i)=>`<span class="pill">${esc(f.name)} <button type="button" class="bc-qx" data-bqx="${i}" aria-label="Remove ${esc(f.name)}">✕</button></span>`).join("")}</div>`:"";
+function newFilesPanel(one){ return `<div class="panel media-panel full" data-bqp><div class="ph"><h2>Bills &amp; attachments <span class="muted num">${BILL.queue.length||""}</span></h2><div class="row">${isPhone()?`<label class="btn sm fadd">Camera<input type="file" hidden accept="image/*" capture="environment" data-bq></label>`:""}<label class="btn sm fadd">Add files<input type="file" multiple hidden data-bq accept="image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"></label></div></div>
+  ${BILL.form?.file?`<p class="muted" style="margin:0 0 6px;font-size:.84rem">📎 ${esc(BILL.form.file.name)} (the bill you uploaded) is saved with it.</p>`:""}<div data-bqlist>${queueHtml()||`<p class="muted" style="margin:0;font-size:.84rem">Add ${BILL.form?.file?"any other":"the bill and any"} related receipts or documents. They are saved with this ${esc(one)}.</p>`}</div></div>`; }
+function redrawQueue(){ document.querySelectorAll("[data-bqp]").forEach(p=>{ p.querySelector("[data-bqlist]").innerHTML=queueHtml()||`<p class="muted" style="margin:0;font-size:.84rem">Add the bill and any related receipts or documents.</p>`; p.querySelector("h2 .num").textContent=BILL.queue.length||""; }); }
+document.addEventListener("change",ev=>{ const i=ev.target.closest?.("input[data-bq]"); if(!i||!i.files?.length) return; BILL.queue.push(...i.files); i.value=""; redrawQueue(); });
+document.addEventListener("click",ev=>{ const x=ev.target.closest?.("[data-bqx]"); if(!x) return; ev.preventDefault(); BILL.queue.splice(+x.dataset.bqx,1); redrawQueue(); });
+// one wrapper on save: adds the bill check to the record and uploads the bill and queued files once the record exists
+{ const _sv=save; save=async(c,i,data)=>{ const s=BILL.stage; const mine=s&&s.coll===c&&(s.id||null)===(i||null);
+    if(mine&&s.scan) data.billScan=s.scan;
+    const nid=await _sv(c,i,data);
+    if(mine){ BILL.stage=null; const files=[...(s.file&&!s.attached?[s.file]:[]),...BILL.queue]; BILL.queue=[];
+      if(files.length) uploadFiles(c,nid,files,{category:"Bill"}).catch(()=>{}); }
+    return nid; }; }
+const billFiles=(ent,id)=>id?filesFor(ent,id).filter(f=>f.kind==="image"||/pdf/i.test(f.mime||"")):[];
+
+/* expenses: Upload bill or Enter manually */
+function expChooser(preset){ const box=ensureBox2();
+  box.innerHTML=`<div class="scrim modal-scrim" style="z-index:90"><div class="modal" style="width:min(520px,100%)" role="dialog" aria-modal="true" aria-label="Add an expense">
+   <div class="ph"><h2>Add an expense</h2><button type="button" class="btn ghost" data-x>Close</button></div>
+   <div class="bc-choose">
+    <label class="bc-opt pri"><input type="file" hidden accept="image/*,application/pdf,.pdf" data-billpick><b>Upload the bill</b><span>Photo or PDF. The amount, GST and bill details are read from it, then you check each field.</span></label>
+    ${isPhone()?`<label class="bc-opt"><input type="file" hidden accept="image/*" capture="environment" data-billpick><b>Take a photo of the bill</b><span>Opens the camera</span></label>`:""}
+    <button type="button" class="bc-opt" data-manual><b>Enter manually</b><span>Type the details yourself. You can still attach the bill and check it.</span></button>
+   </div><div class="bc-busy" hidden></div></div></div>`;
+  const close=()=>{ box.innerHTML=""; }; box.querySelectorAll("[data-x]").forEach(b=>b.onclick=close);
+  box.querySelector("[data-manual]").onclick=()=>{ close(); openForm("expenses",null,{...preset,_mode:"manual"}); };
+  box.querySelectorAll("[data-billpick]").forEach(inp=>inp.onchange=async()=>{ const file=inp.files[0]; if(!file) return; const busy=box.querySelector(".bc-busy"); const opts=box.querySelectorAll(".bc-opt");
+    opts.forEach(o=>o.classList.add("off")); busy.hidden=false; busy.innerHTML=`<span class="spin"></span> Reading the bill. This can take up to a minute.`;
+    try{ const b=await readBillFile(file); close(); expenseFromBill(b,file,preset); }
+    catch(err){ busy.innerHTML=`<b style="color:var(--status-error)">${esc(err.message)}</b><br>Try a clearer photo, or enter it manually.`; opts.forEach(o=>o.classList.remove("off")); inp.value=""; } }); }
+const EXP_BILL_KEYS=["date","amount","tax","paidTo","billNo","method"];
+function expenseFromBill(b,file,preset={}){ const v={};
+  if(b.billDate) v.date=b.billDate; if(b.total!=null) v.amount=b.total; if(TAXMODE()!=="none"&&billTax(b)) v.tax=billTax(b);
+  if(b.vendorName) v.paidTo=b.vendorName; if(b.billNo) v.billNo=b.billNo;
+  const pm=String(b.paymentMode||"").toLowerCase(); const m=/upi|gpay|phonepe|paytm/.test(pm)?"UPI":/card|visa|master|rupay/.test(pm)?"Card":/neft|rtgs|imps|bank/.test(pm)?"Bank transfer":/cheque|check/.test(pm)?"Cheque":/cash/.test(pm)?"Cash":""; if(m) v.method=m;
+  BILL.form={b,file,url:URL.createObjectURL(file),need:new Set(Object.keys(v)),ok:new Set(),fromBill:true};
+  openForm("expenses",null,{...preset,...v,_mode:"bill"}); }
+function expVals(f){ const g=n=>f.querySelector(`[name="${n}"]`)?.value??""; return {total:+g("amount")||0,tax:+g("tax")||0,billNo:g("billNo"),date:g("date")}; }
+function drawExpCheck(f,id){ const B=BILL.form, box=f.querySelector("[data-bcbox]"); if(!box) return;
+  if(!B){ const att=billFiles("expenses",id);
+    box.innerHTML=`<div class="ph"><h2>Check against the bill</h2></div><p class="muted" style="margin:0 0 8px;font-size:.84rem">Upload the bill to compare it with what's entered here: amounts, GST, GSTIN, bill no. and date.</p>
+     <div class="row"><label class="btn sm fadd">Upload bill to check<input type="file" hidden accept="image/*,application/pdf,.pdf" data-bcread></label>${att.map(a=>`<button type="button" class="btn sm ghost" data-bcatt="${a.id}">Read ${esc(a.title||a.file_name)}</button>`).join("")}</div><div class="bc-busy" hidden></div>`; return; }
+  const L=billChecks(B.b,expVals(f),{id,fix:{total:"amount",tax:"tax",billNo:"billNo",date:"date"}}); B.checks=L;
+  const left=[...B.need].filter(k=>!B.ok.has(k)&&f.querySelector(`[name="${k}"]`));
+  box.innerHTML=`<div class="ph"><h2>${B.fromBill?"Read from the bill":"Bill check"}</h2>${B.fromBill?`<span class="pill ${left.length?"warn":"ok"}">${left.length?`${left.length} field${left.length>1?"s":""} still to check`:"All fields checked"}</span>`:""}</div>
+   ${B.fromBill?`<p class="muted" style="margin:0 0 8px;font-size:.84rem">The highlighted fields were filled from the bill. Check each one against the bill: press <b>Correct</b> if it's right, or type the right value.</p>`:""}
+   ${billReadHtml(B.b,B.url)}${checksHtml(L)}`;
+  box.querySelectorAll("[data-bcfix]").forEach(btn=>btn.onclick=()=>{ const x=L[+btn.dataset.bcfix].fix; const el=f.querySelector(`[name="${x.k}"]`); if(el){ el.value=x.v; B.ok.add(x.k); markExpFields(f); drawExpCheck(f,id); } });
+  markExpFields(f); }
+function markExpFields(f){ const B=BILL.form; if(!B?.fromBill) return;
+  EXP_BILL_KEYS.forEach(k=>{ const el=f.querySelector(`[name="${k}"]`); const lab=el?.closest("label"); if(!lab) return; const need=B.need.has(k), ok=B.ok.has(k);
+    lab.classList.toggle("bc-need",need&&!ok); lab.classList.toggle("bc-ok",need&&ok);
+    let chip=lab.querySelector(".bc-chip"); if(!need){ chip?.remove(); return; }
+    if(!chip){ chip=document.createElement("button"); chip.type="button"; chip.className="bc-chip"; lab.querySelector("span")?.appendChild(chip);
+      chip.onclick=e=>{ e.preventDefault(); B.ok.has(k)?B.ok.delete(k):B.ok.add(k); markExpFields(f); drawExpCheck(f,B.id); }; }
+    chip.textContent=ok?"✓ Checked":"Correct"; chip.classList.toggle("on",ok); }); }
+async function bcRead(f,id,file,attId){ const busy=f.querySelector("[data-bcbox] .bc-busy"); if(busy){ busy.hidden=false; busy.innerHTML=`<span class="spin"></span> Reading the bill…`; }
+  try{ const b=await readBillFile(file,attId); BILL.form={b,file:file||null,attached:!!attId,url:file?URL.createObjectURL(file):"",need:new Set(),ok:new Set(),fromBill:false,id}; drawExpCheck(f,id); }
+  catch(err){ if(busy) busy.innerHTML=`<b style="color:var(--status-error)">${esc(err.message)}</b>`; } }
+{ const _of3=openForm; openForm=function(coll,id,preset){ preset=preset||{};
+    if(coll==="expenses"&&!id&&!preset._mode&&sb&&!FILES.missing){ BILL.form=null; return expChooser(preset); }
+    if(coll!=="expenses"){ BILL.form=null; BILL.queue=[]; BILL.stage=null; return _of3(coll,id,preset); }
+    const mode=preset._mode; if(mode!=="bill") BILL.form=null; BILL.queue=[]; BILL.stage=null;
+    const p2={...preset}; delete p2._mode; const r=_of3(coll,id,p2); const f=$("#mform"); if(!f) return r; const grid=f.querySelector(".form"); const rec=id?byId("expenses",id):null;
+    if(BILL.form) BILL.form.id=id||null;
+    if(!BILL.form&&rec?.billScan?.read) BILL.form={b:rec.billScan.read,file:null,url:"",need:new Set(),ok:new Set(),fromBill:false,id,stored:true};
+    // the files panel: for a new expense, pick files now and they're uploaded on save
+    const mp=grid?.querySelector(".media-panel"); if(!id){ if(mp) mp.outerHTML=newFilesPanel("expense"); else grid?.insertAdjacentHTML("afterbegin",newFilesPanel("expense")); }
+    if(sb&&grid){ const bx=document.createElement("div"); bx.className="panel full bc-box"; bx.dataset.bcbox=""; grid.prepend(bx); drawExpCheck(f,id);
+      if(BILL.form?.fromBill){ const B=BILL.form; f.addEventListener("input",ev=>{ const k=ev.target.name; if(B.need.has(k)&&ev.isTrusted){ B.ok.add(k); } drawExpCheck(f,id); });
+        setTimeout(()=>f.querySelector(".bc-need input, .bc-need select")?.focus(),60); }
+      else f.addEventListener("input",()=>{ if(BILL.form) drawExpCheck(f,id); });
+      f.addEventListener("change",ev=>{ const i=ev.target; if(i.matches("[data-bcread]")&&i.files?.[0]){ bcRead(f,id,i.files[0]); i.value=""; } });
+      f.addEventListener("click",ev=>{ const a=ev.target.closest("[data-bcatt]"); if(a){ ev.preventDefault(); bcRead(f,id,null,a.dataset.bcatt); } }); }
+    // before saving: every field filled from the bill must be checked or retyped
+    $("#scrim")?.addEventListener("submit",ev=>{ if(ev.target!==f) return; const B=BILL.form;
+      if(B?.fromBill){ const left=[...B.need].filter(k=>!B.ok.has(k)&&f.querySelector(`[name="${k}"]`));
+        if(left.length){ ev.preventDefault(); ev.stopImmediatePropagation(); toast(`Check ${left.length===1?"the highlighted field":"the "+left.length+" highlighted fields"} against the bill first`); const el=f.querySelector(`[name="${left[0]}"]`); el?.scrollIntoView({block:"center",behavior:"smooth"}); el?.focus(); return; } }
+      const scan=B&&!B.stored?scanSummary(B.b,billChecks(B.b,expVals(f),{id}),B.file,{verified:B.fromBill?[...B.need]:[]}):B?.stored?{...rec.billScan,...(()=>{ const L=billChecks(B.b,expVals(f),{id}); return {bad:L.filter(x=>x.lvl==="bad").length,warn:L.filter(x=>x.lvl==="warn").length,issues:L.filter(x=>x.lvl!=="ok").map(x=>x.t).slice(0,12)}; })()}:null;
+      BILL.stage={coll:"expenses",id:id||null,scan,file:B&&!B.stored?B.file:null,attached:B?.attached}; },true);
+    return r; }; }
+
+/* purchase bills: upload the supplier's bill to fill the bill, check it, attach files */
+function purchaseFromBill(b,file){ const d=ED.d; const vg=gstinCheck(b.vendorGstin);
+  const su=st.suppliers.find(s=>vg.g&&gNorm(s.gst||s.taxId)===vg.g)||st.suppliers.find(s=>nameLike(s.name,b.vendorName));
+  if(su&&!d.supplierId){ d.supplierId=su.id; applyParty(d,"purchases"); }
+  if(b.billNo) d.billNo=b.billNo; if(b.billDate) d.date=b.billDate; if(TAXMODE()==="GST"&&(billTax(b)>0)){ const home=DS().state||""; d.placeOfSupply=+b.igst>0?(vg.ok&&vg.state!==home?vg.state:d.placeOfSupply):home; }
+  const blank=!d.lines.some(l=>l.itemId||String(l.desc||"").trim());
+  if(blank&&b.items?.length){ const tx=billTax(b), avgRate=b.taxable?Math.round(tx*100/b.taxable*10)/10:0;
+    d.lines=b.items.map(i=>{ const it=st.stock_items.find(s=>(i.hsn&&s.hsn&&String(s.hsn)===String(i.hsn)&&nameLike(s.name,i.desc))||nameLike(s.name,i.desc));
+      const qty=+i.qty||1, rate=i.rate!=null?+i.rate:(i.amount!=null?r2(+i.amount/qty):0);
+      return {itemId:it?.id||"",desc:it?"":i.desc,hsn:i.hsn||it?.hsn||"",unit:i.unit||it?.unit||"",qty,rate,disc:"",tax:i.taxRate!=null?+i.taxRate:avgRate}; });
+    d.inclTax=false; if(+b.otherCharges) d.other=+b.otherCharges; }
+  ED.scan={b,file,url:URL.createObjectURL(file),fromBill:true,supplierFound:!!su,linesFilled:blank&&!!b.items?.length}; ED.confirmed=false; drawDocEditor(); }
+function purVals(){ const c=docCalc("purchases",ED.d); return {total:c.total,tax:c.tax,taxable:c.taxable,billNo:ED.d.billNo||"",date:ED.d.date||""}; }
+function drawPurCheck(){ const box=document.querySelector("[data-pcbox]"); if(!box||!ED) return; const S_=ED.scan, d=ED.d;
+  if(!S_){ const att=billFiles("purchases",ED.id);
+    box.innerHTML=`<div class="ph"><h2>Supplier's bill</h2></div><p class="muted" style="margin:0 0 8px;font-size:.84rem">Upload the supplier's bill (photo or PDF) to fill this purchase from it and check the GST.</p>
+     <div class="row"><label class="btn sm pri fadd">Upload bill<input type="file" hidden accept="image/*,application/pdf,.pdf" data-pcread></label>${isPhone()?`<label class="btn sm fadd">Camera<input type="file" hidden accept="image/*" capture="environment" data-pcread></label>`:""}${att.map(a=>`<button type="button" class="btn sm ghost" data-pcatt="${a.id}">Read ${esc(a.title||a.file_name)}</button>`).join("")}</div><div class="bc-busy" hidden></div>`; return; }
+  const su=byId("suppliers",d.supplierId); const L=billChecks(S_.b,purVals(),{id:ED.id,partyGstin:su?.gst||su?.taxId,fix:{billNo:"billNo",date:"date"}}); S_.checks=L;
+  box.innerHTML=`<div class="ph"><h2>${S_.fromBill?"Filled from the supplier's bill":"Bill check"}</h2></div>
+   ${S_.fromBill&&!S_.supplierFound&&S_.b.vendorName?`<p class="muted" style="margin:0 0 6px;font-size:.84rem"><b>${esc(S_.b.vendorName)}</b>${S_.b.vendorGstin?" ("+esc(S_.b.vendorGstin)+")":""} is not in your suppliers yet. Choose or add the supplier above.</p>`:""}
+   ${billReadHtml(S_.b,S_.url)}${checksHtml(L)}
+   ${S_.fromBill?`<label class="acc-chk bc-confirm ${ED.confirmed?"":"bc-need"}"><input type="checkbox" data-pcok ${ED.confirmed?"checked":""}> I've checked the supplier, bill no., date${S_.linesFilled?", every line":""} and the totals against the bill</label>`:""}`;
+  box.querySelectorAll("[data-bcfix]").forEach(btn=>btn.onclick=()=>{ const x=L[+btn.dataset.bcfix].fix; ED.d[x.k]=x.v; const el=document.querySelector(`#mform [name="${x.k}"]`); if(el) el.value=x.v; drawPurCheck(); }); }
+async function pcRead(file,attId){ const busy=document.querySelector("[data-pcbox] .bc-busy"); if(busy){ busy.hidden=false; busy.innerHTML=`<span class="spin"></span> Reading the bill. This can take up to a minute.`; }
+  try{ const b=await readBillFile(file,attId); if(attId){ ED.scan={b,file:null,attached:true,url:"",fromBill:false}; drawPurCheck(); } else if(!ED.id) purchaseFromBill(b,file); else { ED.scan={b,file,url:URL.createObjectURL(file),fromBill:false}; drawPurCheck(); } }
+  catch(err){ if(busy) busy.innerHTML=`<b style="color:var(--status-error)">${esc(err.message)}</b>`; } }
+{ const _dd=drawDocEditor; drawDocEditor=function(){ _dd(); if(!ED||ED.coll!=="purchases"||!sb||FILES.missing) return; const f=$("#mform"); if(!f) return;
+    if(ED.id&&!ED.scan&&byId("purchases",ED.id)?.billScan?.read) ED.scan={b:byId("purchases",ED.id).billScan.read,stored:true,fromBill:false};
+    const h=f.querySelector(".acc-ed-h"); const bx=document.createElement("div"); bx.className="panel bc-box"; bx.dataset.pcbox=""; h?.before(bx); drawPurCheck();
+    const foot=f.querySelector(".acc-ed-foot"); foot?.insertAdjacentHTML("afterend",ED.id?mediaPanel("purchases",ED.id):newFilesPanel("purchase bill"));
+    f.addEventListener("change",ev=>{ const i=ev.target; if(i.matches("[data-pcread]")&&i.files?.[0]){ pcRead(i.files[0]); i.value=""; return; } if(i.matches("[data-pcok]")){ ED.confirmed=i.checked; drawPurCheck(); return; } setTimeout(drawPurCheck,0); });
+    f.addEventListener("click",ev=>{ const a=ev.target.closest("[data-pcatt]"); if(a){ ev.preventDefault(); pcRead(null,a.dataset.pcatt); } }); }; }
+{ const _rt=refreshTot; refreshTot=function(){ _rt(); if(ED?.coll==="purchases") drawPurCheck(); }; }
+{ const _sd=saveDoc; saveDoc=async function(andPrint){ if(ED?.coll!=="purchases"){ BILL.stage=null; return _sd(andPrint); } const S_=ED.scan;
+    if(S_?.fromBill&&!ED.confirmed){ toast("Tick the box to confirm you've checked this against the bill"); document.querySelector("[data-pcbox]")?.scrollIntoView({block:"center",behavior:"smooth"}); return; }
+    const L=S_?billChecks(S_.b,purVals(),{id:ED.id,partyGstin:(byId("suppliers",ED.d.supplierId)||{}).gst}):null;
+    BILL.stage={coll:"purchases",id:ED.id||null,scan:S_?(S_.stored?{...byId("purchases",ED.id).billScan,bad:L.filter(x=>x.lvl==="bad").length,warn:L.filter(x=>x.lvl==="warn").length,issues:L.filter(x=>x.lvl!=="ok").map(x=>x.t).slice(0,12)}:scanSummary(S_.b,L,S_.file,{verified:S_.fromBill?["all"]:[]})):null,file:S_&&!S_.stored?S_.file:null,attached:S_?.attached};
+    if(!BILL.stage.scan) delete BILL.stage.scan; return _sd(andPrint); }; }
+{ const _odr=openDocEditor; openDocEditor=function(coll,id,preset){ BILL.queue=[]; BILL.stage=null; return _odr(coll,id,preset); }; }
 
 /* ---- stock ---- */
 VIEWS.stock=()=>{ const tab=ui.kTab||"items";
