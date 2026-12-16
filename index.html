@@ -2743,7 +2743,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.13.2";
+const APP_VERSION="1.13.3";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
@@ -3984,6 +3984,11 @@ document.addEventListener("click",ev=>{ const t=ev.target;
       :appr?(s==="Pending"?`Waiting for approval. Saving this as an approver approves it.`:`You approve expenses, so what you save here counts straight away.`)
       :s==="Approved"?`Approved${e.decidedBy?" by "+esc(personName(e.decidedBy)):""}. If you change it, it goes back to ${esc(approverNames())} for approval.`:`This goes to ${esc(approverNames())} for approval before it counts in the books.`;
     if(note.innerHTML){ const h=f.querySelector(".form"); h?.parentNode.insertBefore(note,h); }
+    // "Other" category: type your own
+    const cs=f.querySelector('select[name="category"]'); if(cs){ const lab=document.createElement("label"); lab.innerHTML=`<span>Type the category <span class="req">*</span></span><input id="f_catOther" placeholder="e.g. Office supplies, Courier" autocomplete="off">`; cs.closest("label").after(lab);
+      const inp=lab.querySelector("input"); const known=expCats(); if(e&&e.category&&!known.includes(e.category)){ cs.value="Other"; inp.value=e.category; }
+      const sync=()=>{ const on=cs.value==="Other"; lab.hidden=!on; inp.required=on; if(on&&!inp.value&&document.activeElement===cs) setTimeout(()=>inp.focus(),0); }; cs.addEventListener("change",sync); sync();
+      f.addEventListener("submit",()=>{ const v=inp.value.trim(); if(cs.value==="Other"&&v&&v.toLowerCase()!=="other"){ let o=[...cs.options].find(x=>x.value===v); if(!o){ o=document.createElement("option"); o.value=v; o.textContent=v; cs.appendChild(o); } cs.value=v; } },true); }
     const sub=f.onsubmit; f.onsubmit=async ev=>{ ev.preventDefault();
       const _save=save; save=async(c,i,data)=>{ save=_save; if(c==="expenses"&&expApprovers().length){ if(appr) Object.assign(data,{status:"Approved",decidedBy:myId,decidedAt:new Date().toISOString(),rejectReason:""}); else Object.assign(data,{status:"Pending",decidedBy:"",decidedAt:"",rejectReason:""}); } return _save(c,i,data); };
       try{ await sub(ev); } finally{ save=_save; } };
