@@ -2771,7 +2771,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.15.0";
+const APP_VERSION="1.16.0";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
@@ -4110,7 +4110,7 @@ function checksHtml(L){ const nb=L.filter(x=>x.lvl==="bad").length, nw=L.filter(
   return `<div class="bc-sum ${nb?"bad":nw?"warn":"ok"}">${nb?`${nb} difference${nb>1?"s":""} with the bill`:nw?`${nw} thing${nw>1?"s":""} to look at`:"Everything matches the bill"}</div>
    <ul class="bc-list">${L.map((x,i)=>`<li class="${x.lvl}"><i>${x.lvl==="ok"?"✓":x.lvl==="bad"?"✕":"!"}</i><span>${esc(x.t)}</span>${x.fix?`<button type="button" class="btn sm" data-bcfix="${i}">Use the bill's</button>`:""}</li>`).join("")}</ul>`; }
 function billReadHtml(b,url){ const r=(l,v)=>v==null||v===""?"":`<div><span>${l}</span><b>${esc(String(v))}</b></div>`;
-  return `<div class="bc-read">${r("Seller",b.vendorName)}${r("Seller GSTIN",b.vendorGstin)}${r("Bill no.",b.billNo)}${r("Date",b.billDate?fmtD(b.billDate):"")}${r("Taxable",b.taxable!=null?nf(b.taxable):"")}${b.cgst!=null&&+b.cgst?r("CGST",nf(b.cgst)):""}${b.sgst!=null&&+b.sgst?r("SGST",nf(b.sgst)):""}${+b.igst?r("IGST",nf(b.igst)):""}${+b.cess?r("Cess",nf(b.cess)):""}${+b.otherCharges?r("Other charges",nf(b.otherCharges)):""}${r("Total",b.total!=null?nf(b.total):"")}${r("Your GSTIN on it",b.buyerGstin)}</div>${url?`<a href="${url}" target="_blank" rel="noopener" class="btn sm ghost">Open the bill</a>`:""}`; }
+  return `<div class="bc-read">${r("Seller",b.vendorName)}${r("Seller GSTIN",b.vendorGstin)}${r("Bill no.",b.billNo)}${r("Date",b.billDate?fmtD(b.billDate):"")}${r("Taxable",b.taxable!=null?nf(b.taxable):"")}${b.cgst!=null&&+b.cgst?r("CGST",nf(b.cgst)):""}${b.sgst!=null&&+b.sgst?r("SGST",nf(b.sgst)):""}${+b.igst?r("IGST",nf(b.igst)):""}${+b.cess?r("Cess",nf(b.cess)):""}${+b.otherCharges?r("Other charges",nf(b.otherCharges)):""}${r("Total",b.total!=null?nf(b.total):"")}${r("Your GSTIN on it",b.buyerGstin)}</div>${b.notes?`<p class="muted" style="margin:0 0 6px;font-size:.8rem">${esc(b.notes)}</p>`:""}${url?`<a href="${url}" target="_blank" rel="noopener" class="btn sm ghost">Open the bill</a>`:""}`; }
 const scanSummary=(b,checks,file,extra={})=>({read:{...b,items:(b.items||[]).slice(0,40)},file:file?.name||extra.file||"",readAt:new Date().toISOString(),by:myId,bad:checks.filter(x=>x.lvl==="bad").length,warn:checks.filter(x=>x.lvl==="warn").length,issues:checks.filter(x=>x.lvl!=="ok").map(x=>x.t).slice(0,12),...extra});
 function billPill(r){ const s=r.billScan; if(!s) return ""; return s.bad?`<div class="sub"><span class="pill bad">Bill: ${s.bad} difference${s.bad>1?"s":""}</span></div>`:s.warn?`<div class="sub"><span class="pill warn">Bill checked · ${s.warn} note${s.warn>1?"s":""}</span></div>`:`<div class="sub"><span class="pill ok">Bill checked</span></div>`; }
 
@@ -4135,7 +4135,7 @@ function expChooser(preset){ const box=ensureBox2();
   box.innerHTML=`<div class="scrim modal-scrim" style="z-index:90"><div class="modal" style="width:min(520px,100%)" role="dialog" aria-modal="true" aria-label="Add an expense">
    <div class="ph"><h2>Add an expense</h2><button type="button" class="btn ghost" data-x>Close</button></div>
    <div class="bc-choose">
-    <label class="bc-opt pri"><input type="file" hidden accept="image/*,application/pdf,.pdf" data-billpick><b>Upload the bill</b><span>Photo or PDF. The amount, GST and bill details are read from it, then you check each field.</span></label>
+    <label class="bc-opt pri"><input type="file" hidden accept="image/*,application/pdf,.pdf" data-billpick><b>Upload the bill</b><span>Photo or PDF. The amount, GST and bill details are read from it (free, on this device), then you check each field.</span></label>
     ${isPhone()?`<label class="bc-opt"><input type="file" hidden accept="image/*" capture="environment" data-billpick><b>Take a photo of the bill</b><span>Opens the camera</span></label>`:""}
     <button type="button" class="bc-opt" data-manual><b>Enter manually</b><span>Type the details yourself. You can still attach the bill and check it.</span></button>
    </div><div class="bc-busy" hidden></div></div></div>`;
@@ -4143,7 +4143,7 @@ function expChooser(preset){ const box=ensureBox2();
   box.querySelector("[data-manual]").onclick=()=>{ close(); openForm("expenses",null,{...preset,_mode:"manual"}); };
   box.querySelectorAll("[data-billpick]").forEach(inp=>inp.onchange=async()=>{ const file=inp.files[0]; if(!file) return; const busy=box.querySelector(".bc-busy"); const opts=box.querySelectorAll(".bc-opt");
     opts.forEach(o=>o.classList.add("off")); busy.hidden=false; busy.innerHTML=`<span class="spin"></span> Reading the bill. This can take up to a minute.`;
-    try{ const b=await readBillFile(file); close(); expenseFromBill(b,file,preset); }
+    try{ const b=await readBillFile(file,null,t=>{ busy.innerHTML=`<span class="spin"></span> ${esc(t)}`; }); close(); expenseFromBill(b,file,preset); }
     catch(err){ busy.innerHTML=`<b style="color:var(--status-error)">${esc(err.message)}</b><br>Try a clearer photo, or enter it manually.`; opts.forEach(o=>o.classList.remove("off")); inp.value=""; } }); }
 const EXP_BILL_KEYS=["date","amount","tax","paidTo","billNo","method"];
 function expenseFromBill(b,file,preset={}){ const v={};
@@ -4172,7 +4172,7 @@ function markExpFields(f){ const B=BILL.form; if(!B?.fromBill) return;
       chip.onclick=e=>{ e.preventDefault(); B.ok.has(k)?B.ok.delete(k):B.ok.add(k); markExpFields(f); drawExpCheck(f,B.id); }; }
     chip.textContent=ok?"✓ Checked":"Correct"; chip.classList.toggle("on",ok); }); }
 async function bcRead(f,id,file,attId){ const busy=f.querySelector("[data-bcbox] .bc-busy"); if(busy){ busy.hidden=false; busy.innerHTML=`<span class="spin"></span> Reading the bill…`; }
-  try{ const b=await readBillFile(file,attId); BILL.form={b,file:file||null,attached:!!attId,url:file?URL.createObjectURL(file):"",need:new Set(),ok:new Set(),fromBill:false,id}; drawExpCheck(f,id); }
+  try{ const b=await readBillFile(file,attId,t=>{ if(busy) busy.innerHTML=`<span class="spin"></span> ${esc(t)}`; }); BILL.form={b,file:file||null,attached:!!attId,url:file?URL.createObjectURL(file):"",need:new Set(),ok:new Set(),fromBill:false,id}; drawExpCheck(f,id); }
   catch(err){ if(busy) busy.innerHTML=`<b style="color:var(--status-error)">${esc(err.message)}</b>`; } }
 { const _of3=openForm; openForm=function(coll,id,preset){ preset=preset||{};
     if(coll==="expenses"&&!id&&!preset._mode&&sb&&!FILES.missing){ BILL.form=null; return expChooser(preset); }
@@ -4221,7 +4221,7 @@ function drawPurCheck(){ const box=document.querySelector("[data-pcbox]"); if(!b
    ${S_.fromBill?`<label class="acc-chk bc-confirm ${ED.confirmed?"":"bc-need"}"><input type="checkbox" data-pcok ${ED.confirmed?"checked":""}> I've checked the supplier, bill no., date${S_.linesFilled?", every line":""} and the totals against the bill</label>`:""}`;
   box.querySelectorAll("[data-bcfix]").forEach(btn=>btn.onclick=()=>{ const x=L[+btn.dataset.bcfix].fix; ED.d[x.k]=x.v; const el=document.querySelector(`#mform [name="${x.k}"]`); if(el) el.value=x.v; drawPurCheck(); }); }
 async function pcRead(file,attId){ const busy=document.querySelector("[data-pcbox] .bc-busy"); if(busy){ busy.hidden=false; busy.innerHTML=`<span class="spin"></span> Reading the bill. This can take up to a minute.`; }
-  try{ const b=await readBillFile(file,attId); if(attId){ ED.scan={b,file:null,attached:true,url:"",fromBill:false}; drawPurCheck(); } else if(!ED.id) purchaseFromBill(b,file); else { ED.scan={b,file,url:URL.createObjectURL(file),fromBill:false}; drawPurCheck(); } }
+  try{ const b=await readBillFile(file,attId,t=>{ if(busy) busy.innerHTML=`<span class="spin"></span> ${esc(t)}`; }); if(attId){ ED.scan={b,file:null,attached:true,url:"",fromBill:false}; drawPurCheck(); } else if(!ED.id) purchaseFromBill(b,file); else { ED.scan={b,file,url:URL.createObjectURL(file),fromBill:false}; drawPurCheck(); } }
   catch(err){ if(busy) busy.innerHTML=`<b style="color:var(--status-error)">${esc(err.message)}</b>`; } }
 { const _dd=drawDocEditor; drawDocEditor=function(){ _dd(); if(!ED||ED.coll!=="purchases"||!sb||FILES.missing) return; const f=$("#mform"); if(!f) return;
     if(ED.id&&!ED.scan&&byId("purchases",ED.id)?.billScan?.read) ED.scan={b:byId("purchases",ED.id).billScan.read,stored:true,fromBill:false};
@@ -4237,6 +4237,98 @@ async function pcRead(file,attId){ const busy=document.querySelector("[data-pcbo
     if(!BILL.stage.scan) delete BILL.stage.scan; return _sd(andPrint); }; }
 { const _odr=openDocEditor; openDocEditor=function(coll,id,preset){ BILL.queue=[]; BILL.stage=null; return _odr(coll,id,preset); }; }
 
+/* ---- 1.16 free bill reading on this device: GST e-invoice / UPI QR code first, then the printed text (PDF text or OCR) ---- */
+const loadScript=src=>new Promise((ok,no)=>{ if(document.querySelector(`script[data-src="${src}"]`)) return ok(); const s=document.createElement("script"); s.src=src; s.dataset.src=src; s.onload=ok; s.onerror=()=>no(new Error("Couldn't load "+src)); document.head.appendChild(s); });
+const absUrl=p=>new URL(p,location.href).href;
+let _ocr=null;
+async function ocrWorker(say){ if(_ocr) return _ocr; await loadScript("vendor/tesseract/tesseract.min.js");
+  _ocr=Tesseract.createWorker("eng",1,{workerPath:absUrl("vendor/tesseract/worker.min.js"),corePath:absUrl("vendor/tesseract/core"),langPath:absUrl("vendor/tesseract/lang"),gzip:true,
+    logger:m=>{ if(m.status==="recognizing text") BILL.sayOcr?.(`Reading the text… ${Math.round((m.progress||0)*100)}%`); else if(/loading|initializ/.test(m.status||"")) BILL.sayOcr?.("Getting the text reader ready (the first time takes a little longer)…"); }});
+  _ocr=Promise.race([_ocr,new Promise((_,no)=>setTimeout(()=>no(new Error("The text reader didn't start. Check your internet connection and try again, or enter it manually.")),90000))]);
+  _ocr.catch(()=>{ _ocr=null; }); return _ocr; }
+async function billPages(file){ // canvases of the first pages, plus the text layer of a digital PDF
+  if(isPdf(file)){ const pdfjs=await loadPdfJs(); const doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise; const out={canvases:[],text:""};
+    for(let p=1;p<=Math.min(2,doc.numPages);p++){ const page=await doc.getPage(p); const vp=page.getViewport({scale:2.2}); const c=document.createElement("canvas"); c.width=vp.width; c.height=vp.height; const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height);
+      await page.render({canvasContext:x,viewport:vp}).promise; out.canvases.push(c);
+      const tc=await page.getTextContent(); let line="", lastY=null; const lines=[]; tc.items.forEach(i=>{ const y=Math.round(i.transform?.[5]||0); if(lastY!==null&&Math.abs(y-lastY)>3){ lines.push(line); line=""; } line+=(line&&!/\s$/.test(line)?" ":"")+i.str; lastY=y; if(i.hasEOL){ lines.push(line); line=""; lastY=null; } }); if(line) lines.push(line); out.text+=lines.join("\n")+"\n"; }
+    return out; }
+  const bmp=await createImageBitmap(file).catch(()=>null); if(!bmp) throw new Error("Couldn't open this photo. Try a JPG or PNG.");
+  const sc=Math.min(1,2600/Math.max(bmp.width,bmp.height)); const c=document.createElement("canvas"); c.width=Math.round(bmp.width*sc); c.height=Math.round(bmp.height*sc); const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(bmp,0,0,c.width,c.height);
+  return {canvases:[c],text:""}; }
+// QR codes: try the whole page, a smaller copy and each quarter (bill QR codes are often small, in a corner)
+async function findQr(c){ await loadScript("vendor/jsqr.js"); const tries=[];
+  const crop=(sx,sy,sw,sh,max)=>{ const s=Math.min(1,max/Math.max(sw,sh)); const k=document.createElement("canvas"); k.width=Math.max(1,Math.round(sw*s)); k.height=Math.max(1,Math.round(sh*s)); k.getContext("2d").drawImage(c,sx,sy,sw,sh,0,0,k.width,k.height); return k; };
+  const W=c.width,H=c.height; tries.push(crop(0,0,W,H,1600),crop(0,0,W,H,900));
+  for(const [fx,fy] of [[.5,0],[0,0],[.5,.5],[0,.5]]) tries.push(crop(W*fx,H*fy,W/2,H/2,1200));
+  for(const k of tries){ const d=k.getContext("2d").getImageData(0,0,k.width,k.height); const r=jsQR(d.data,k.width,k.height,{inversionAttempts:"attemptBoth"}); if(r?.data) return r.data; }
+  return null; }
+const ddmmyy=(d,m,y)=>{ d=+d; m=+m; y=+y; if(y<100) y+=2000; if(!(d>=1&&d<=31&&m>=1&&m<=12&&y>2000&&y<2100)) return null; return `${y}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`; };
+function parseQr(s){ s=String(s||"").trim(); const out={};
+  const parts=s.split("."); if(parts.length===3&&parts[1].length>20){ try{ const pl=JSON.parse(decodeURIComponent(escape(atob(parts[1].replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(parts[1].length/4)*4,"="))))); const d=typeof pl.data==="string"?JSON.parse(pl.data):pl.data||pl;
+      if(d&&(d.SellerGstin||d.DocNo)){ const dt=String(d.DocDt||"").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        return {kind:"einvoice",vendorGstin:d.SellerGstin||null,buyerGstin:d.BuyerGstin||null,billNo:d.DocNo||null,billDate:dt?ddmmyy(dt[1],dt[2],dt[3]):null,total:d.TotInvVal!=null?+d.TotInvVal:null,irn:d.Irn||"",hsn:d.MainHsnCode||"",items:+d.ItemCnt||0,docTyp:d.DocTyp||""}; } }catch(_){ } }
+  if(/^upi:\/\/pay/i.test(s)){ const q=new URLSearchParams(s.split("?")[1]||""); return {kind:"upi",vendorName:q.get("pn")?decodeURIComponent(q.get("pn")).replace(/\+/g," "):null,total:q.get("am")?+q.get("am"):null,upi:q.get("pa")||""}; }
+  return {kind:"other",raw:s.slice(0,200)}; }
+// GSTINs in OCR text: fix the usual misreads by position, keep the ones whose check digit works
+function gstinsIn(t){ const D={O:"0",Q:"0",D:"0",I:"1",L:"1",S:"5",B:"8",Z:"2",G:"6"}, A={"0":"O","1":"I","5":"S","8":"B","2":"Z","6":"G"};
+  const raw=(t.toUpperCase().replace(/[^A-Z0-9\n]/g," ").match(/[0-9A-Z]{2}\s?[A-Z0-9]{5}\s?[0-9A-Z]{4}\s?[A-Z0-9]{4}/g)||[]).map(x=>x.replace(/\s/g,"")).filter(x=>x.length===15);
+  // after a "GSTIN" label OCR often splits the number with spaces: join the next characters
+  t.toUpperCase().split("\n").forEach(l=>{ const m=l.match(/GST\s*(?:IN|NO|NUMBER|REG[A-Z.]*)\s*[:.\-]?\s*([0-9A-Z][0-9A-Z \-]{13,22})/); if(m){ const g=m[1].replace(/[\s\-]/g,"").slice(0,15); if(g.length===15) raw.unshift(g); } });
+  const fix=g=>g.split("").map((ch,i)=>[0,1,7,8,9,10].includes(i)?(D[ch]||ch):[2,3,4,5,6,11].includes(i)?(A[ch]||ch):i===13?"Z":ch).join("");
+  const seen=new Set(), ok=[], bad=[]; raw.map(fix).forEach(g=>{ if(seen.has(g)) return; seen.add(g); const c=gstinCheck(g); if(c.ok) ok.push(g); else if(/^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) bad.push(g); }); return [...ok,...bad]; }
+const AMT_RE=/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)(?!\s*%|\d)/gi;
+function lastAmount(line){ const L=[...line.matchAll(AMT_RE)].map(m=>({v:+m[1].replace(/,/g,""),dec:/\.\d{1,2}$/.test(m[1])})).filter(x=>isFinite(x.v)); if(!L.length) return null; const dec=L.filter(x=>x.dec); return (dec.length?dec:L).pop().v; }
+const MONTHS={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function dateIn(s){ let m=s.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/); if(m){ const r=ddmmyy(m[1],m[2],m[3]); if(r) return r; }
+  m=s.match(/\b(\d{1,2})[\s\-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-,]*(\d{2,4})\b/i); if(m) return ddmmyy(m[1],MONTHS[m[2].toLowerCase()],m[3]);
+  m=s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2}),?\s+(\d{4})\b/i); if(m) return ddmmyy(m[2],MONTHS[m[1].toLowerCase()],m[3]); return null; }
+function parseBillText(t){ const lines=t.split(/\n/).map(l=>l.replace(/\s+/g," ").trim()).filter(Boolean); const low=lines.map(l=>l.toLowerCase());
+  const b={readable:true,docKind:"other",vendorName:null,vendorGstin:null,vendorAddress:null,buyerName:null,buyerGstin:null,billNo:null,billDate:null,placeOfSupply:null,currency:"INR",items:[],taxable:null,cgst:null,sgst:null,igst:null,cess:null,otherCharges:null,roundOff:null,total:null,paymentMode:null,unclear:[],notes:null};
+  const mine=gNorm(DS().taxId); const G=gstinsIn(t); b.vendorGstin=G.find(g=>g!==mine)||null; if(mine&&G.includes(mine)) b.buyerGstin=mine; else if(G.length>1) b.buyerGstin=G.find(g=>g!==b.vendorGstin)||null;
+  // bill number and date: prefer labelled lines
+  for(const l of lines){ const m=l.match(/(?:invoice|inv|bill|receipt|voucher|memo)\s*(?:no|num(?:ber)?|#)\s*[.:\-#]*\s*([A-Z0-9][A-Z0-9\/\-_.]{0,24})/i); if(m&&!/^(date|dt)$/i.test(m[1])&&/\d/.test(m[1])){ b.billNo=m[1].replace(/[.\-]$/,""); break; } }
+  for(const l of lines) if(/date|dt\b|dated/i.test(l)){ const d=dateIn(l); if(d){ b.billDate=d; break; } }
+  if(!b.billDate) for(const l of lines){ const d=dateIn(l); if(d){ b.billDate=d; break; } }
+  // amounts by label; tax lines can repeat (one per rate), so they add up
+  const sum=(re,skip)=>{ let s=null; low.forEach((l,i)=>{ if(re.test(l)&&!(skip&&skip.test(l))){ const v=lastAmount(lines[i]); if(v!=null&&v<1e9) s=r2((s||0)+v); } }); return s; };
+  b.cgst=sum(/\bc[\s.]?[g6c][s5]t\b|\bcest\b|central tax/,/\b[s5]\s?gst|igst|utgst/); b.sgst=sum(/\b(s|5|ut)[\s.]?[g6c][s5]t\b|\bsest\b|state tax|ut tax/,/\bc\s?gst|\bcest|igst/); b.igst=sum(/\b[i1l][\s.]?[g6c][s5]t\b|\biest\b|integrated tax/,/\bc\s?gst|\bcest|\bs\s?gst/); b.cess=sum(/\bcess\b/);
+  const one=re=>{ for(let i=0;i<low.length;i++) if(re.test(low[i])){ const v=lastAmount(lines[i]); if(v!=null) return v; } return null; };
+  b.taxable=one(/taxable\s*(value|amount|amt)?|sub\s?-?total|amount before tax|total before tax/); b.roundOff=one(/round(ed)?\s*-?\s*off|rounding/);
+  for(const re of [/grand\s*total/,/net\s*(amount\s*)?payable|amount\s*payable|total\s*payable/,/invoice\s*(total|value|amount)/,/total\s*amount|net\s*amount|bill\s*amount/,/^total\b|\btotal\b(?!.*(tax|gst|qty|quantity|items?))/]){ let best=null; low.forEach((l,i)=>{ if(re.test(l)&&!/taxable|sub\s?total/.test(l)){ const v=lastAmount(lines[i]); if(v!=null&&(best==null||v>best)) best=v; } }); if(best!=null){ b.total=best; break; } }
+  // seller name: first real line at the top
+  const skipName=/tax invoice|invoice|bill of supply|receipt|original|duplicate|triplicate|gstin|phone|ph\b|mob|email|cash memo|estimate|^\W*$/i;
+  const meName=String(DS().coName||COMPANY?.name||"alcanza").toLowerCase().split(" ")[0];
+  b.vendorName=lines.slice(0,10).map(l=>l.split(/\s(?=(?:tax\s)?invoice\b|inv\.?\s*no|bill\s*no|date\b|dated\b|gstin\b|ph\b|phone\b|mob)/i)[0].trim())
+    .find(l=>!skipName.test(l)&&!/^(bill|ship|sold)\s*to|buyer|consignee|customer/i.test(l)&&!l.toLowerCase().includes(meName)&&(l.match(/[A-Za-z]/g)||[]).length>=4&&!/\d{5,}/.test(l))||null;
+  const all=low.join(" "); b.paymentMode=/\bupi\b|gpay|google pay|phonepe|paytm/.test(all)?"UPI":/\bcard\b|visa|mastercard|rupay/.test(all)?"Card":/neft|rtgs|imps/.test(all)?"Bank transfer":/cheque/.test(all)?"Cheque":/\bcash\b/.test(all)?"Cash":null;
+  b.docKind=/tax invoice/.test(all)?"tax_invoice":/bill of supply/.test(all)?"bill_of_supply":/petrol|diesel|fuel|hpcl|iocl|bpcl|indian oil|toll/.test(all)?"fuel_or_toll_receipt":b.vendorGstin&&billTax(b)>0?"tax_invoice":"cash_receipt";
+  const st_=IN_STATES.find(s=>new RegExp("place of supply[^\\n]*"+s[1],"i").test(t)); if(st_) b.placeOfSupply=st_[1];
+  return b; }
+async function readBillFree(file,say=()=>{}){ BILL.sayOcr=say;
+  try{ say("Opening the bill…"); const pg=await billPages(file); const notes=[];
+    say("Looking for a GST or UPI QR code…"); let qr=null; for(const c of pg.canvases){ const s=await findQr(c).catch(()=>null); if(s){ qr=parseQr(s); break; } }
+    let text=pg.text||""; let how="pdf";
+    if(text.replace(/\s/g,"").length<60){ how="ocr"; const w=await ocrWorker(say); text=""; for(const c of pg.canvases){ const r=await w.recognize(c); text+=r.data.text+"\n"; } }
+    const b=parseBillText(text); b.source=how; b.ocrText=text.slice(0,4000);
+    if(qr?.kind==="einvoice"){ ["vendorGstin","buyerGstin","billNo","billDate","total"].forEach(k=>{ if(qr[k]!=null&&qr[k]!=="") b[k]=qr[k]; }); b.irn=qr.irn; b.docKind="tax_invoice"; b.source+="+qr"; notes.push("GSTIN, bill no., date and total come from the signed GST e-invoice QR code."); }
+    else if(qr?.kind==="upi"){ if(qr.total!=null&&b.total==null) b.total=qr.total; if(qr.vendorName&&!b.vendorName) b.vendorName=qr.vendorName; if(qr.total!=null) notes.push(`The UPI QR code asks for ${nf(qr.total)}.`); }
+    const fromQr=qr?.kind==="einvoice"?new Set(["vendorGstin","buyerGstin","billNo","billDate","total"]):new Set();
+    b.unclear=[["vendorName","seller name"],["vendorGstin","seller GSTIN"],["billNo","bill no."],["billDate","date"],["taxable","taxable value"],["total","total"]].filter(([k])=>!fromQr.has(k)&&(b[k]==null||k==="vendorName")).map(([,l])=>l);
+    b.unclear=b.unclear.map(l=>l); const missing=["billNo","billDate","total"].filter(k=>b[k]==null);
+    if(missing.length===3&&!b.vendorGstin) throw new Error("Couldn't find the bill details in this file. Try a sharper, straight photo in good light, or enter it manually.");
+    b.notes=[how==="ocr"?"Read on this device from the printed text. Check every value against the bill.":"Read from the PDF's text.",...notes].join(" ");
+    return b; }
+  finally{ BILL.sayOcr=null; } }
+async function attFile(attId){ const f=FILES.list.find(x=>x.id===attId); if(!f) throw new Error("File not found."); const S3=sb.storage.from("vault");
+  let r=await S3.download(f.orig_path); if(r.error||!r.data){ r=await S3.download(pvPath(f,"p1.jpg")); if(r.error||!r.data) throw new Error("Couldn't open the attached file."); return new File([r.data],"bill.jpg",{type:"image/jpeg"}); }
+  return new File([r.data],f.file_name||"bill",{type:f.mime||r.data.type}); }
+// Which reader: free on this device by default; Claude (paid) when chosen in Books › Settings, falling back to free if it fails
+const billReaderMode=()=>DS().billReader==="claude"?"claude":"free";
+{ const _claude=readBillFile; readBillFile=async function(file,attId,say=()=>{}){
+    if(billReaderMode()==="claude"){ try{ say("Reading the bill with Claude…"); return await _claude(file,attId); }
+      catch(err){ if(!/credit|not valid|not switched on|ANTHROPIC|paused|Failed to send|non-2xx/i.test(err.message)) throw err; toast("Claude reading isn't available ("+err.message.slice(0,80)+"). Reading on this device instead."); } }
+    if(attId&&!file) file=await attFile(attId);
+    return readBillFree(file,say); }; }
 /* ---- stock ---- */
 VIEWS.stock=()=>{ const tab=ui.kTab||"items";
   const head=`<div class="head"><div><h1>Stock</h1><p>What you have in each location, what it cost (moving average) and the profit on each unit.</p></div><div class="row"><button class="btn" data-new="stock_moves">Adjust or move stock</button><button class="btn pri" data-new="stock_items">Add item</button></div></div>${accNote()}
@@ -4372,6 +4464,7 @@ function repSettings(){ const d=DS(); const can=isManager(); const gst=TAXMODE()
    ${f("currency","Currency",DCUR(),{sel:["INR","AED","USD","SAR","OMR","QAR"].map(x=>[x,x])})}${f("fyStart","Financial year starts",d.fyStart||(DCUR()==="INR"?4:1),{sel:[[1,"January"],[4,"April"],[7,"July"],[10,"October"]]})}
    <div class="full fsec"><h3>Expense approval</h3><p>Expenses count in the books only after one of these people approves them. What they add themselves is approved straight away.</p></div>
    <div class="full acc-appr">${team.filter(m=>m.active!==false&&!m.removed_at).map(m=>`<label class="acc-chk"><input type="checkbox" name="approvers" value="${m.id}" ${expApprovers().includes(m.id)?"checked":""} ${isAdmin()?"":"disabled"}> ${esc(m.full_name||m.email)}${m.department?` <span class="muted">· ${esc(m.department)}</span>`:""} <span class="muted">(${esc(m.role||"")})</span></label>`).join("")}${isAdmin()?"":`<small class="fhint">Only admins can change approvers.</small>`}</div>
+   ${f("billReader","Reading uploaded bills",d.billReader||"free",{sel:[["free","Free, on this device (QR code + text reading)"],["claude","Claude AI (paid, most accurate; needs Anthropic credit)"]],hint:"Either way, every field filled from a bill has to be checked before saving."})}
    <div class="full fsec"><h3>Partners (co-founders)</h3><p>Each partner gets a capital account. Money they put in goes to cash or bank and shows under Money in &amp; out › Partners' capital.</p></div>
    <div class="full acc-appr">${team.filter(m=>m.active!==false&&!m.removed_at).map(m=>`<label class="acc-chk"><input type="checkbox" name="partners" value="${m.id}" ${partnerIds().includes(m.id)?"checked":""} ${isAdmin()?"":"disabled"}> ${esc(m.full_name||m.email)}${m.department?` <span class="muted">· ${esc(m.department)}</span>`:""}</label>`).join("")}</div>
    <div class="full fsec"><h3>Payment details on invoices</h3></div>
