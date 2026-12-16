@@ -975,6 +975,34 @@ label.bc-confirm{margin-top:10px;padding:8px;border-radius:8px}label.bc-confirm.
 .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:bcspin .8s linear infinite;vertical-align:-2px;margin-right:6px}
 @keyframes bcspin{to{transform:rotate(360deg)}}
 .cap-t th,.cap-t td{white-space:nowrap;padding-left:8px;padding-right:8px}.cap-t td:first-child{position:sticky;left:0;background:inherit}
+/* 1.17 filters */
+.flt{margin:0 0 12px}
+.flt-bar{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.flt-tog{display:inline-flex;align-items:center;gap:6px}
+.flt-tog svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.flt-tog.on{border-color:var(--text-primary)}
+.flt-tog i{font-style:normal;background:var(--action-primary,#14171F);color:var(--text-inverse,#fff);border-radius:10px;padding:0 6px;font-size:11px;line-height:17px;min-width:17px;text-align:center}
+.flt-chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 4px 2px 10px;border:1px solid var(--border-default,var(--line));border-radius:999px;background:var(--bg-surface,var(--surface));font-size:.8rem;line-height:1.5}
+.flt-chip>span+*{overflow:hidden;text-overflow:ellipsis}
+.flt-chip button{border:0;background:none;cursor:pointer;font-size:15px;line-height:1;padding:2px 6px;border-radius:999px;color:var(--text-secondary,var(--muted))}
+.flt-chip button:hover{background:var(--bg-muted);color:var(--text-primary)}
+.flt-n{font-size:.8rem;white-space:nowrap}
+.flt-panel{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 12px;margin-top:10px;padding:14px;border:1px solid var(--border-default,var(--line));border-radius:var(--radius-lg,12px);background:var(--bg-surface,var(--surface))}
+.flt-f{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:.76rem;font-weight:600;color:var(--text-secondary,var(--muted))}
+.flt-f select,.flt-f input{width:100%;min-width:0;font-weight:400}
+.flt-wide{grid-column:span 2}
+.flt-two{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.flt-act{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px}
+@media (max-width:820px){
+ .flt-panel{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
+ .flt-wide{grid-column:1/-1}
+ .flt-f select,.flt-f input{min-height:40px;font-size:16px}
+ .flt-act .btn{flex:1;min-height:40px}
+ .flt-bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+ .flt-chip,.flt-tog,.flt-bar .btn{flex:0 0 auto;white-space:nowrap}
+}
+@media (max-width:340px){ .flt-panel{grid-template-columns:minmax(0,1fr)} }
+@media print{ .flt{display:none} }
 </style>
 </head>
 <body>
@@ -2771,7 +2799,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.16.0";
+const APP_VERSION="1.17.0";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
@@ -4788,6 +4816,187 @@ DRAWER.splice(1,0,["Local trade",["distro","sales","purchases","money","expenses
 Object.assign(FAB,{distro:["sales","New invoice"],stock:["stock_items","Add item"],sales:["sales","New invoice"],purchases:["purchases","New bill"],shops:["shops","Add customer"],expenses:["expenses","Add expense"],money:["payments","Receive payment"],books:["journals","Journal entry"]});
 { const _c3=counts; counts=function(){ const c=_c3(); c.stock=st.stock_items.filter(lowStock).length; c.expenses=isExpApprover()?pendingExp().length:st.expenses.filter(e=>expStatus(e)==="Rejected"&&e.createdBy===myId).length; c.sales=st.sales.filter(s=>docTypeOf("sales",s)==="invoice"&&docDue("sales",s)>0&&s.dueDate&&s.dueDate<today()).length; return c; }; }
 LIST_DEFS.push(["Local trade","expense_category","Expense categories",[]],["Local trade","shop_type","Customer types",[]],["Local trade","warehouse","Stock locations (stores, godowns, vans)",[]]);
+
+/* ============ 1.17 Filters on every list ============
+   One filter bar for each list screen: keyword, date range, status, owner, category, product, country, amount and so on.
+   The screen's own collection is narrowed while it draws, so totals and counts follow the filter. Books and stock values stay complete.
+   Each person's last filters are remembered (this device at once, then synced to user_prefs key "filters"). */
+ui.flt=ui.flt||{}; ui.fltOpen=ui.fltOpen||{};
+const FLT_PAST=[["today","Today"],["week","Last 7 days"],["month","This month"],["lastmonth","Last month"],["quarter","This quarter"],["year","This year"],["fy","This financial year"],["lastfy","Last financial year"]];
+const FLT_FUT=[["overdue","Already passed"],["today","Today"],["next7","Next 7 days"],["next30","Next 30 days"],["month","This month"],["year","This year"]];
+function fltRange(p,o){ const t=today(); if(p==="next7") return [t,addD(t,7)]; if(p==="next30") return [t,addD(t,30)]; if(p==="overdue") return ["0000-00-00",addD(t,-1)];
+  if(p==="custom") return [o.a||"0000-00-00",o.b||"9999-12-31"]; return lRange(p); }
+const fOwner=r=>r.assignedTo||r.createdBy||"";
+const fDay=v=>v?String(v).slice(0,10):"";
+const fName=(c,id)=>{ const r=id&&byId(c,id); return r?S[c].title(r):""; };
+// filter field builders
+const F={
+  q:(txt)=>({k:"q",t:"text",l:"Keyword",v:txt}),
+  sel:(k,l,v,lab)=>({k,t:"sel",l,v,lab}),
+  person:(k,l,v=fOwner)=>({k,t:"sel",l,v,lab:id=>personName(id)+(id===myId?" (you)":"")}),
+  ref:(k,l,coll,v)=>({k,t:"sel",l,v:v||(r=>r[k]),lab:id=>fName(coll,id)||"(deleted)"}),
+  date:(k,l,v,fut)=>({k,t:"date",l,v,fut}),
+  num:(k,l,v)=>({k,t:"num",l,v}),
+};
+const refTxt=r=>[["buyers","buyerId"],["suppliers","supplierId"],["products","productId"],["shops","shopId"],["enquiries","enquiryId"],["stock_items","itemId"]].map(([c,f])=>fName(c,r[f])).join(" ")+" "+personName(r.assignedTo)+" "+(Array.isArray(r.lines)?r.lines.map(l=>fName("stock_items",l.itemId)+" "+(l.desc||"")).join(" "):"");
+const fTxt=r=>JSON.stringify(r)+" "+refTxt(r);
+const yesNo=v=>v?"Yes":"No";
+const docItems=d=>[...new Set(docLines(d).map(l=>l.itemId).filter(Boolean))];
+
+// which collection each screen lists, and its filters. Return null to show no filter bar.
+const FLT={
+  enquiries:()=>({src:"enquiries",specs:[
+    F.sel("stage","Stage",r=>r.stage||"enquiry",v=>STAGE_T[v]||v), F.sel("priority","Priority",r=>r.priority), F.person("owner","Handled by"),
+    F.ref("buyerId","Buyer","buyers"), F.ref("supplierId","Supplier","suppliers"), F.ref("productId","Product","products"),
+    F.sel("market","Country",r=>r.market), F.sel("source","Source",r=>r.source), F.sel("incoterm","Incoterm",r=>r.incoterm), F.sel("currency","Currency",r=>r.currency),
+    F.date("received","Received",r=>fDay(r.receivedOn||r.createdAt)), F.date("nextFollowUp","Next follow-up",r=>r.nextFollowUp,1), F.num("value","Deal value",enqVal)]}),
+  deals:()=>({src:"enquiries",specs:[F.q(fTxt),
+    F.sel("stage","Stage",r=>r.stage||"enquiry",v=>STAGE_T[v]||v), F.person("owner","Handled by"), F.ref("buyerId","Buyer","buyers"), F.ref("productId","Product","products"),
+    F.sel("market","Country",r=>r.market), F.sel("region","Region",r=>regionOf(r)), F.sel("currency","Currency",r=>r.currency), F.sel("payment","Payment terms",r=>r.payment),
+    F.date("ship","Ship date / ETD",r=>r.etd||r.shipBy,1), F.date("received","Received",r=>fDay(r.receivedOn||r.createdAt)), F.num("value","Deal value",enqVal)]}),
+  followups:()=>({src:"followups",specs:[F.q(fTxt),
+    F.sel("status","Status",r=>r.status||"Open"), F.person("owner","Assigned to"), F.sel("channel","Channel",r=>r.channel), F.sel("priority","Priority",r=>r.priority),
+    F.ref("enquiryId","Enquiry","enquiries"), F.date("due","Due",r=>r.due,1)]}),
+  sourcing:()=>({src:"sourcing",specs:[F.q(fTxt),
+    F.sel("status","Status",r=>r.status||"Open"), F.sel("priority","Priority",r=>r.priority), F.person("owner","Assigned to"),
+    F.ref("productId","Product","products",r=>r.productId), F.ref("enquiryId","Enquiry","enquiries"), F.sel("hub","Where to source",r=>r.hub),
+    F.date("neededBy","Needed by",r=>r.neededBy,1), F.date("added","Added",r=>fDay(r.createdAt))]}),
+  buyers:()=>({src:"buyers",specs:[
+    F.sel("country","Country",r=>r.country), F.sel("region","Region",r=>regionOf(r)), F.sel("type","Buyer type",r=>r.type), F.sel("status","Status",r=>r.status),
+    F.sel("source","How we found them",r=>r.source), F.person("owner","CX person"),
+    F.ref("product","Product",  "products", r=>(r.productList||[]).map(x=>x.productId).filter(Boolean)),
+    F.date("added","Added",r=>fDay(r.createdAt))]}),
+  suppliers:()=>({src:"suppliers",specs:[
+    F.sel("type","Type",r=>r.type), F.sel("status","Status",r=>r.status), F.sel("state","State",r=>r.state), F.sel("district","District",r=>r.district),
+    F.sel("rating","Rating",r=>r.rating), F.person("owner","Managed by"), F.date("added","Added",r=>fDay(r.createdAt))]}),
+  products:()=>({src:"products",specs:[
+    F.sel("category","Category",r=>r.category), F.ref("supplierId","Main supplier","suppliers"), F.sel("hub","Sourcing hub",r=>r.sourcingHub||r.origin), F.sel("unit","Unit",r=>r.unit),
+    F.person("owner","Added by",r=>r.createdBy), F.date("added","Added",r=>fDay(r.createdAt))]}),
+  samples:()=>({src:"samples",specs:[F.q(fTxt),
+    F.sel("status","Status",r=>r.status), F.sel("labResult","Lab result",r=>r.labResult), F.ref("productId","Product","products"),
+    F.ref("buyerId","Buyer","buyers"), F.ref("supplierId","Supplier","suppliers"), F.sel("courier","Courier",r=>r.courier), F.person("owner","Handled by"),
+    F.date("sent","Sent / received",r=>r.sentOn), F.date("feedbackDue","Feedback due",r=>r.feedbackDue,1), F.num("cost","Cost (₹)",r=>r.cost)]}),
+  certificates:()=>({src:"certificates",specs:[F.q(fTxt),
+    F.sel("kind","Kind",r=>r.kind||"Other"), F.sel("status","Status",r=>r.status), F.sel("authority","Issued by",r=>r.authority), F.ref("productId","Product","products"),
+    F.person("owner","Handled by"), F.date("expires","Valid until",r=>r.expiresOn,1), F.date("issued","Issued",r=>r.issuedOn), F.num("cost","Cost (₹)",r=>r.cost)]}),
+  plan:()=>({src:"milestones",specs:[F.q(fTxt),
+    F.sel("phase","Phase",r=>r.phase||"Other milestones"), F.sel("status","Status",r=>r.status), F.person("owner","Owner"), F.sel("gate","Go / no-go gate",r=>isTrue(r.gate)?"Yes":"No"),
+    F.date("due","Due",r=>r.due,1)]}),
+  shipments:()=>({src:"shipments",specs:[F.q(fTxt),
+    F.ref("buyerId","Customer","buyers"), F.ref("productId","Product","products"), F.ref("supplierId","Supplier","suppliers"), F.sel("mode","Mode",r=>r.mode),
+    F.sel("incoterm","Incoterm",r=>r.incoterm), F.sel("pol","Port of loading",r=>r.pol), F.sel("pod","Port of discharge",r=>r.pod), F.sel("line","Shipping line",r=>r.shippingLine), F.person("owner","Handled by"),
+    F.date("etd","ETD (sails)",r=>r.etd,1), F.date("eta","ETA (arrives)",r=>r.eta,1), F.num("value","Order value",r=>r.value), F.sel("currency","Currency",r=>r.currency)]}),
+  studies:()=>({src:"studies",specs:[F.q(fTxt),
+    F.sel("kind","Kind",r=>r.kind==="daily"?"Daily study":r.kind==="opportunities"?"Opportunities":"Product study"), F.sel("product","Product",r=>r.product), F.sel("market","Market",r=>r.market),
+    F.person("owner","Made by",r=>r.createdBy), F.date("made","Date",r=>r.day||fDay(r.createdAt))]}),
+  inbox:()=>({src:{get:()=>web,set:v=>{web=v;}},specs:[F.q(r=>JSON.stringify(r)),
+    F.sel("status","Status",r=>r.status,v=>({new:"New",converted:"Converted",dismissed:"Dismissed"})[v]||v), F.sel("country","Country",r=>r.country), F.sel("product","Product",r=>r.product),
+    F.sel("incoterm","Incoterm",r=>r.incoterm), F.person("owner","Handled by",r=>r.handled_by), F.date("received","Received",r=>fDay(r.created_at))]}),
+  vault:()=>({src:{get:()=>FILES.list,set:v=>{FILES.list=v;}},scope:x=>x.entity!=="certificates",specs:[
+    F.sel("category","Category",r=>r.category), F.sel("kind","File type",r=>r.kind,v=>({photo:"Photo",video:"Video",pdf:"PDF",doc:"Document",file:"File"})[v]||v),
+    F.sel("entity","Attached to",r=>r.entity,v=>v==="company"?"Company documents":(S[v]?.label||v)), F.person("owner","Uploaded by",r=>r.created_by), F.date("added","Uploaded",r=>fDay(r.created_at))]}),
+  // Local trade: these screens already have a period picker and a search box, so no second date or keyword filter here
+  sales:()=>({src:"sales",specs:[
+    F.ref("shopId","Customer","shops"), F.ref("item","Item","stock_items",docItems),
+    F.sel("status","Status",r=>docStatus("sales",r)[0]),
+    F.sel("location","Location",r=>r.location||locs()[0]), F.person("owner","Made by",r=>r.createdBy), F.date("due","Due date",r=>r.dueDate,1), F.num("amount","Amount",r=>docCalc("sales",r).total)]}),
+  purchases:()=>(ui.pTab==="suppliers"?null:{src:"purchases",specs:[
+    F.ref("supplierId","Supplier","suppliers"), F.ref("item","Item","stock_items",docItems),
+    F.sel("status","Status",r=>docStatus("purchases",r)[0]),
+    F.sel("location","Location",r=>r.location||locs()[0]), F.person("owner","Entered by",r=>r.createdBy), F.date("due","Due date",r=>r.dueDate,1), F.num("amount","Amount",r=>docCalc("purchases",r).total)]}),
+  money:()=>(["banks","capital"].includes(ui.mTab)?null:{src:"payments",specs:[
+    F.sel("party","Customer / supplier",r=>r.partyId?(r.partyColl||(r.type==="in"?"shops":"suppliers"))+":"+r.partyId:"",v=>{ const [c,id]=v.split(":"); return fName(c,id)||"(deleted)"; }),
+    F.sel("acct","Cash or bank",r=>r.acct||"cash",v=>acctInfo(v).name), F.sel("method","Method",r=>r.method), F.person("owner","Entered by",r=>r.createdBy), F.num("amount","Amount",r=>r.amount)]}),
+  expenses:()=>({src:"expenses",specs:[
+    F.sel("category","Category",r=>r.category), F.sel("acct","Paid from",r=>r.acct||"cash",paidFromLabel), F.sel("method","Paid by",r=>r.method),
+    F.sel("paidTo","Paid to",r=>r.paidTo), F.sel("status","Approval",r=>expStatus(r)), F.person("owner","Spent by",r=>r.assignedTo||r.createdBy),
+    F.sel("bill","Receipt attached",r=>yesNo((typeof filesFor==="function"&&filesFor("expenses",r.id).length)||r.billScan)), F.num("amount","Amount",r=>r.amount)]}),
+  stock:()=>{ const tab=ui.kTab||"items";
+    if(tab==="items") return {src:"stock_items",specs:[F.q(fTxt),
+      F.sel("category","Category",r=>r.category), F.ref("supplierId","Usual supplier","suppliers"),
+      F.sel("level","Stock level",r=>{ const q=itemQty(r.id); return q<=0?"Out of stock":lowStock(r)?"Low stock":"In stock"; }), F.sel("unit","Sold by",r=>r.unit),
+      F.num("sell","Selling price",r=>r.sellPrice), F.num("qty","Quantity in stock",r=>itemQty(r.id))]};
+    if(tab==="moves") return {src:"stock_moves",specs:[F.q(fTxt),
+      F.ref("itemId","Item","stock_items"), F.sel("type","What happened",r=>r.type==="transfer"?"Moved":"Adjusted"), F.sel("reason","Reason",r=>r.type==="transfer"?"":r.reason),
+      F.sel("loc","Location",r=>[r.from,r.to].filter(Boolean)), F.person("owner","Entered by",r=>r.createdBy), F.date("date","Date",r=>r.date)]};
+    return null; },
+  shops:()=>({src:"shops",specs:[
+    F.sel("type","Type",r=>r.type), F.sel("area","Area",r=>r.area), F.sel("state","State",r=>r.state), F.sel("priceList","Price list",r=>r.priceList||"Retail"),
+    F.sel("bal","Balance",r=>{ const b=shopBal(r.id); return +r.creditLimit&&b>+r.creditLimit?"Over credit limit":b>0.005?"Owes you":b<-0.005?"Paid in advance":"Settled"; }),
+    F.sel("credit","Terms",r=>+r.creditDays?"Credit":"Cash"), F.num("owes","They owe you",r=>shopBal(r.id))]}),
+};
+
+const fltKey=()=>route();
+const fState=v=>ui.flt[v]||(ui.flt[v]={});
+const fVals=(s,r)=>{ const x=s.v(r); return (Array.isArray(x)?x:[x]).map(y=>y==null?"":String(y)); };
+function fIsSet(s,val){ if(val==null||val==="") return false; if(s.t==="date") return !!val.p; if(s.t==="num") return val.min!==""&&val.min!=null||val.max!==""&&val.max!=null; return true; }
+function fMatch(s,val,r){
+  if(s.t==="text"){ const hay=String(s.v(r)||"").toLowerCase(); return String(val).toLowerCase().split(/\s+/).filter(Boolean).every(w=>hay.includes(w)); }
+  if(s.t==="sel"){ const vs=fVals(s,r).filter(Boolean); return val==="__none"?!vs.length:vs.includes(val); }
+  if(s.t==="date"){ const d=fDay(s.v(r)); if(val.p==="none") return !d; if(!d) return false; return inP(d,fltRange(val.p,val)); }
+  if(s.t==="num"){ const n=+s.v(r)||0; return (val.min===""||val.min==null||n>=+val.min)&&(val.max===""||val.max==null||n<=+val.max); }
+  return true; }
+function fOpts(s,all){ const n=new Map(); let none=0; all.forEach(r=>{ const vs=fVals(s,r).filter(Boolean); if(!vs.length) none++; new Set(vs).forEach(v=>n.set(v,(n.get(v)||0)+1)); });
+  const lab=v=>s.lab?s.lab(v):v; const o=[...n].map(([v,c])=>[v,lab(v),c]).sort((a,b)=>String(a[1]).localeCompare(String(b[1]),undefined,{numeric:true}));
+  if(none&&o.length) o.push(["__none","Not set",none]); return o; }
+function fChip(s,val){ if(s.t==="text") return `“${val}”`;
+  if(s.t==="sel") return val==="__none"?"Not set":(s.lab?s.lab(val):val);
+  if(s.t==="date"){ if(val.p==="custom") return [val.a&&fmtD(val.a),val.b&&fmtD(val.b)].filter(Boolean).join(" to ")||"Any"; if(val.p==="none") return "No date"; return ([...FLT_PAST,...FLT_FUT].find(x=>x[0]===val.p)||[,val.p])[1]; }
+  if(s.t==="num") return val.min!==""&&val.min!=null&&val.max!==""&&val.max!=null?`${val.min} to ${val.max}`:val.min!==""&&val.min!=null?`${val.min} or more`:`up to ${val.max}`; }
+function fField(view,s,val,all){ const id=`flt-${view}-${s.k}`;
+  if(s.t==="text") return `<label class="flt-f flt-wide"><span>${esc(s.l)}</span><input type="search" id="${id}" data-flt="${s.k}" value="${esc(val||"")}" placeholder="Any word in the record" autocomplete="off" enterkeyhint="search"></label>`;
+  if(s.t==="sel"){ const o=fOpts(s,all); return `<label class="flt-f"><span>${esc(s.l)}</span><select id="${id}" data-flt="${s.k}"><option value="">All</option>${o.map(([v,l,c])=>`<option value="${esc(v)}" ${val===v?"selected":""}>${esc(l)} (${c})</option>`).join("")}${val&&!o.some(x=>x[0]===val)?`<option value="${esc(val)}" selected>${esc(fChip(s,val))} (0)</option>`:""}</select></label>`; }
+  if(s.t==="date"){ const v=val||{}; const P=s.fut?FLT_FUT:FLT_PAST; return `<label class="flt-f"><span>${esc(s.l)}</span><select id="${id}" data-flt="${s.k}" data-fp><option value="">Any time</option>${P.map(([k,l])=>`<option value="${k}" ${v.p===k?"selected":""}>${l}</option>`).join("")}<option value="custom" ${v.p==="custom"?"selected":""}>Choose dates…</option><option value="none" ${v.p==="none"?"selected":""}>No date set</option></select>
+    ${v.p==="custom"?`<span class="flt-two"><input type="date" id="${id}-a" data-flt="${s.k}" data-fa value="${esc(v.a||"")}" aria-label="${esc(s.l)} from"><input type="date" id="${id}-b" data-flt="${s.k}" data-fb value="${esc(v.b||"")}" aria-label="${esc(s.l)} to"></span>`:""}</label>`; }
+  if(s.t==="num"){ const v=val||{}; return `<label class="flt-f"><span>${esc(s.l)}</span><span class="flt-two"><input type="number" inputmode="decimal" id="${id}-min" data-flt="${s.k}" data-fmin placeholder="Min" value="${esc(v.min??"")}"><input type="number" inputmode="decimal" id="${id}-max" data-flt="${s.k}" data-fmax placeholder="Max" value="${esc(v.max??"")}"></span></label>`; }
+  return ""; }
+function fBar(view,cfg,all,shown){ const f=fState(view); const on=cfg.specs.filter(s=>fIsSet(s,f[s.k])); const open=!!ui.fltOpen[view];
+  return `<div class="flt" data-fltv="${view}"><div class="flt-bar">
+   <button type="button" class="btn sm flt-tog ${open?"on":""}" data-flt-tog aria-expanded="${open}">${svgI("filter")}<span>Filters</span>${on.length?`<i>${on.length}</i>`:""}</button>
+   ${on.map(s=>`<span class="flt-chip"><span class="muted">${esc(s.l)}:</span> ${esc(fChip(s,f[s.k]))}<button type="button" data-flt-x="${s.k}" aria-label="Remove ${esc(s.l)} filter">×</button></span>`).join("")}
+   ${on.length?`<span class="flt-n muted">${shown} of ${all.length}</span><button type="button" class="btn sm ghost" data-flt-clear>Clear all</button>`:""}</div>
+   ${open?`<div class="flt-panel">${cfg.specs.map(s=>fField(view,s,f[s.k],all)).join("")}<div class="flt-act"><button type="button" class="btn sm ghost" data-flt-clear ${on.length?"":"disabled"}>Reset</button><button type="button" class="btn sm pri" data-flt-tog>Done</button></div></div>`:""}</div>`; }
+
+// wrap each screen: narrow its collection while it draws, then put the bar under the screen's title / search row
+Object.keys(FLT).forEach(view=>{ const orig=VIEWS[view]; if(!orig) return;
+  VIEWS[view]=()=>{ let cfg=null; try{ cfg=FLT[view](); }catch(e){ console.warn("filters",view,e); }
+    if(!cfg) return orig();
+    const get=typeof cfg.src==="string"?()=>st[cfg.src]:cfg.src.get, set=typeof cfg.src==="string"?v=>{ st[cfg.src]=v; }:cfg.src.set;
+    const all=get()||[]; const f=fState(view); const on=cfg.specs.filter(s=>fIsSet(s,f[s.k]));
+    let html, shown=all.length;
+    if(on.length){ const keep=all.filter(r=>(cfg.scope&&!cfg.scope(r))||on.every(s=>{ try{ return fMatch(s,f[s.k],r); }catch(_){ return true; } }));
+      shown=cfg.scope?keep.filter(cfg.scope).length:keep.length;
+      const E=eng(), _eng0=eng; eng=()=>E; set(keep);
+      try{ html=orig(); } finally{ set(all); eng=_eng0; } }
+    else html=orig();
+    const box=document.createElement("div"); box.innerHTML=html;
+    const bar=fBar(view,cfg,cfg.scope?all.filter(cfg.scope):all,shown);
+    const anchor=box.querySelector(".acc-toolbar")||box.querySelector(".head + .row")||box.querySelector(".head ~ input.search")||box.querySelector(".m-screen .m-search")||box.querySelector(".head");
+    if(anchor) anchor.insertAdjacentHTML("afterend",bar); else box.insertAdjacentHTML("afterbegin",bar);
+    return box.innerHTML; };
+});
+
+// remember per person: this device straight away, and the account (user_prefs) shortly after
+let _fltT=null;
+function fSave(){ try{ if(myId) localStorage.setItem("alc-flt:"+myId,JSON.stringify(ui.flt)); }catch(_){}
+  clearTimeout(_fltT); _fltT=setTimeout(()=>{ if(sb&&myId) sb.from("user_prefs").upsert({user_id:myId,key:"filters",value:ui.flt}).then(()=>{}); },1200); }
+{ const _lp=loadPrefs; loadPrefs=async function(){ try{ const ls=myId&&localStorage.getItem("alc-flt:"+myId); if(ls) ui.flt=JSON.parse(ls)||{}; }catch(_){}
+  await _lp();
+  try{ if(sb&&myId){ const {data}=await sb.from("user_prefs").select("value").eq("user_id",myId).eq("key","filters").maybeSingle(); if(data?.value&&typeof data.value==="object"){ ui.flt=data.value; try{ localStorage.setItem("alc-flt:"+myId,JSON.stringify(ui.flt)); }catch(_){} } } }catch(_){} }; }
+
+function fRedraw(focusId){ fSave(); render(); if(focusId){ const el=document.getElementById(focusId); if(el){ el.focus(); try{ el.setSelectionRange(el.value.length,el.value.length); }catch(_){} } } }
+document.addEventListener("click",ev=>{ const t=ev.target; if(!(t instanceof Element)) return; const box=t.closest(".flt[data-fltv]"); if(!box) return; const view=box.dataset.fltv;
+  if(t.closest("[data-flt-tog]")){ ev.preventDefault(); ui.fltOpen[view]=!ui.fltOpen[view]; render(); return; }
+  const x=t.closest("[data-flt-x]"); if(x){ ev.preventDefault(); delete fState(view)[x.dataset.fltX]; fRedraw(); return; }
+  if(t.closest("[data-flt-clear]")){ ev.preventDefault(); ui.flt[view]={}; fRedraw(); return; } });
+function fInput(t){ const box=t.closest(".flt[data-fltv]"); const view=box.dataset.fltv, k=t.dataset.flt; const f=fState(view);
+  if(t.hasAttribute("data-fp")){ const p=t.value; f[k]=p?{...(f[k]||{}),p}:""; if(!p) delete f[k]; return true; }
+  if(t.hasAttribute("data-fa")||t.hasAttribute("data-fb")){ const o={...(f[k]||{p:"custom"})}; o[t.hasAttribute("data-fa")?"a":"b"]=t.value; f[k]=o; return true; }
+  if(t.hasAttribute("data-fmin")||t.hasAttribute("data-fmax")){ const o={...(f[k]||{})}; o[t.hasAttribute("data-fmin")?"min":"max"]=t.value; f[k]=o; if(!fIsSet({t:"num"},o)) delete f[k]; return true; }
+  if(t.value) f[k]=t.value; else delete f[k]; return true; }
+document.addEventListener("change",ev=>{ const t=ev.target; if(!(t instanceof Element)||!t.matches("[data-flt]")||!t.closest(".flt[data-fltv]")) return; if(t.type==="search"||t.type==="number") return; fInput(t); fRedraw(); });
+document.addEventListener("input",ev=>{ const t=ev.target; if(!(t instanceof Element)||!t.matches("input[data-flt]")||!t.closest(".flt[data-fltv]")) return; if(t.type!=="search"&&t.type!=="number") return;
+  fInput(t); const id=t.id; clearTimeout(ui._fT); ui._fT=setTimeout(()=>fRedraw(id),300); });
 
 let started=false;
 async function start(session){
