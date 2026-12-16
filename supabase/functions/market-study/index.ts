@@ -1,5 +1,5 @@
 // Alcanza Trade Desk: daily market study.
-// Runs after the daily feed (pg_cron, see 14-market-study.sql). For every watched product it compares India and
+// Runs after the daily feed (pg_cron, see 15-market-study.sql). For every watched product it compares India and
 // Dubai prices, trends, the India-to-Dubai landed cost, news and the pipeline, and writes one "daily" record into
 // the studies table with concrete suggestions. If the ANTHROPIC_API_KEY secret is set, Claude also writes a short
 // analyst view from the same numbers; without it the rule-based study still runs.
