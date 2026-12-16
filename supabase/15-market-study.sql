@@ -1,4 +1,4 @@
--- Alcanza Trade Desk 1.12: daily market study with suggestions.
+-- Alcanza Trade Desk 1.13: daily market study with suggestions.
 -- Run once in Supabase: SQL Editor > New query > paste all > Run. Safe to run again.
 -- Needs the "market-study" Edge Function (supabase/functions/market-study/index.ts) to be deployed first.
 
@@ -28,5 +28,5 @@ $cron$);
 select net.http_post(
   url := 'https://tithqmtsyfbqjdqffzvi.supabase.co/functions/v1/market-study',
   headers := '{"Content-Type":"application/json","x-region":"ap-south-1"}'::jsonb,
-  body := '{"trigger":"setup-1.12"}'::jsonb,
+  body := '{"trigger":"setup-1.13"}'::jsonb,
   timeout_milliseconds := 150000);
