@@ -888,6 +888,7 @@ select[multiple]{height:auto;padding:4px}
 .acc-search{max-width:340px;flex:1 1 220px}
 .acc-chk{display:inline-flex!important;flex-direction:row!important;align-items:center;gap:6px;font-size:.86rem;font-weight:500;cursor:pointer}
 .acc-chk input{width:auto;margin:0}
+.acc-appr{display:flex;flex-wrap:wrap;gap:10px 22px}
 .acc-t td .sub,.rep-t td .sub{font-size:.76rem;color:var(--text-secondary,var(--muted))}
 .acc-bars{display:flex;gap:10px;align-items:flex-end;height:150px;padding:8px 0}
 .acc-bar{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;height:100%}
@@ -2742,7 +2743,7 @@ function renderMobileShell(r,c,title,nm,ini){
   const so=$("#dr-out"); if(so) so.onclick=async()=>{ open(false); await sb.auth.signOut(); };
   document.body.classList.toggle("has-fab",!!f&&!!myId);
 }
-const APP_VERSION="1.13.0";
+const APP_VERSION="1.13.1";
 
 /* ---- Deals: confirmed orders through to payment ---- */
 const DEAL_STEPS=["Enquiry","Quote","Order","Shipment","Payment"];
@@ -3788,7 +3789,7 @@ function buildEng(){
     const ctr=p.partyId?(pk.startsWith("shops:")?"ar":"ap"):(p.counter||(p.type==="in"?"otherinc":"exp:Other"));
     if(p.type==="in"){ post(d,acc,a,src,m); post(d,ctr,-a,src,m,pk); } else { post(d,ctr,a,src,m,pk); post(d,acc,-a,src,m); }
     (p.allocs||[]).forEach(x=>{ if(+x.amount) addPaid(x.doc,+x.amount); }); });
-  st.expenses.forEach(e=>{ const d=e.date||OPEN, src="expenses:"+e.id, a=+e.amount||0, tx=Math.min(a,+e.tax||0), m=[e.category,e.paidTo].filter(Boolean).join(" · ");
+  st.expenses.forEach(e=>{ if(!expOk(e)) return; const d=e.date||OPEN, src="expenses:"+e.id, a=+e.amount||0, tx=Math.min(a,+e.tax||0), m=[e.category,e.paidTo].filter(Boolean).join(" · ");
     post(d,"exp:"+(e.category||"Other"),a-tx,src,m); post(d,"taxin",tx,src,m); post(d,e.acct||"cash",-a,src,m); });
   st.journals.forEach(j=>{ const d=j.date||OPEN, src="journals:"+j.id; (j.lines||[]).forEach(l=>{ const v=(+l.dr||0)-(+l.cr||0); if(l.acct) post(d,l.acct,v,src,l.memo||j.notes||j.no||"Journal",l.party||""); }); });
   st.stock_moves.forEach(m=>{ if(m.type==="transfer") return; const c=cost["stock_moves:"+m.id]||0; const d=m.date||OPEN, src="stock_moves:"+m.id, memo=(m.reason||"Adjustment")+" · "+(byId("stock_items",m.itemId)?.name||"");
@@ -3837,7 +3838,7 @@ VIEWS.distro=()=>{
   const inv=st.sales.filter(s=>docTypeOf("sales",s)==="invoice"&&inP(s.date,R));
   const recv=st.shops.reduce((a,s)=>a+Math.max(0,shopBal(s.id)),0)+Math.max(0,partyBal(""+"",undefined)*0); const ar=r2(balOf("ar")), ap=r2(-balOf("ap"));
   const cb=cashBankAccs().map(a=>[a,balOf(a.id)]); const cash=cb.reduce((a,x)=>a+x[1],0); const taxDue=r2(-balOf("taxout")-balOf("taxin"));
-  const stockVal=r2(balOf("inv")); const low=st.stock_items.filter(lowStock);
+  const stockVal=r2(balOf("inv")); const low=st.stock_items.filter(lowStock); const pe=isExpApprover()?pendingExp():[];
   const overdue=st.sales.filter(s=>docTypeOf("sales",s)==="invoice"&&docDue("sales",s)>0&&s.dueDate&&s.dueDate<today()).sort((a,b)=>a.dueDate.localeCompare(b.dueDate));
   const billsDue=st.purchases.filter(b=>docTypeOf("purchases",b)==="bill"&&docDue("purchases",b)>0).sort((a,b)=>(a.dueDate||a.date||"").localeCompare(b.dueDate||b.date||""));
   // last 6 months
@@ -3857,7 +3858,7 @@ VIEWS.distro=()=>{
     <div class="list">${cb.map(([a,b])=>`<div class="li"><div class="grow"><b>${esc(a.name)}</b><div class="sub">${TYPE_LABEL[a.type]}</div></div><b class="num">${dm(b)}</b></div>`).join("")}</div>
     ${st.accounts.some(a=>a.type==="bank")?"":`<p class="muted" style="font-size:.84rem">Add your bank accounts under Books › Chart of accounts to track bank balances.</p>`}</div>
    <div class="panel"><div class="ph"><h2>To collect</h2><a class="btn sm ghost" href="#books" data-btab="ageing">Ageing</a></div>${overdue.length||ar>0?`<div class="list">${(overdue.length?overdue:st.sales.filter(s=>docTypeOf("sales",s)==="invoice"&&docDue("sales",s)>0)).slice(0,7).map(s=>`<div class="li click" data-doc="sales:${s.id}"><div class="grow"><b>${esc(byId("shops",s.shopId)?.name||"Walk-in")}</b><div class="sub mono">${esc(s.no||"")} · ${fmtDate(s.date)}${s.dueDate?" · due "+fmtDate(s.dueDate):""}</div></div><span class="pill ${s.dueDate&&s.dueDate<today()?"bad":"warn"}">${dm(docDue("sales",s))}</span><button class="btn sm" data-acc-new="pay-in" data-party="${s.shopId||""}">Receive</button></div>`).join("")}</div>`:`<p class="muted">Nothing to collect. Every invoice is paid.</p>`}</div>
-   <div class="panel"><div class="ph"><h2>Needs attention</h2></div>${low.length||billsDue.length?`<div class="list">${low.slice(0,6).map(i=>`<div class="li click" data-edit="stock_items:${i.id}"><div class="grow"><b>${esc(i.name)}</b><div class="sub">Only ${r2(itemQty(i.id))} ${esc(i.unit||"")} left</div></div><span class="pill warn">Low stock</span></div>`).join("")}
+   <div class="panel"><div class="ph"><h2>Needs attention</h2></div>${low.length||billsDue.length||pe.length?`<div class="list">${pe.length?`<div class="li click" data-etabgo="pending"><div class="grow"><b>${pe.length} expense${pe.length>1?"s":""} to approve</b><div class="sub">${esc(pe.slice(0,3).map(e=>e.category).join(", "))}</div></div><span class="pill warn">${dm(pe.reduce((a,e)=>a+(+e.amount||0),0))}</span><button class="btn sm" data-etabgo="pending">Review</button></div>`:""}${low.slice(0,6).map(i=>`<div class="li click" data-edit="stock_items:${i.id}"><div class="grow"><b>${esc(i.name)}</b><div class="sub">Only ${r2(itemQty(i.id))} ${esc(i.unit||"")} left</div></div><span class="pill warn">Low stock</span></div>`).join("")}
     ${billsDue.slice(0,6).map(b=>`<div class="li click" data-doc="purchases:${b.id}"><div class="grow"><b>Pay ${esc(byId("suppliers",b.supplierId)?.name||"supplier")}</b><div class="sub">${esc(b.billNo||b.no||"")} · ${b.dueDate?"due "+fmtDate(b.dueDate):fmtDate(b.date)}</div></div><span class="pill ${b.dueDate&&b.dueDate<today()?"bad":"warn"}">${dm(docDue("purchases",b))}</span></div>`).join("")}</div>`:`<p class="muted">Nothing low on stock and no bills to pay.</p>`}</div>
   </div>`;
 };
@@ -3929,15 +3930,58 @@ function bankView(){ const accs=cashBankAccs(); const sel=ui.bankAcc&&accs.some(
    ${show.map(p=>{ const r=recOf(p); return `<tr><td>${fmtDate(p.date)}</td><td>${esc(p.memo||"")}</td><td class="num">${p.dr?nf(p.dr):""}</td><td class="num">${p.cr?nf(p.cr):""}</td><td class="num"><b>${nf(p.run)}</b></td>${isBank?`<td>${p.src.startsWith("accounts:")?'<span class="muted">Opening</span>':`<label class="acc-chk"><input type="checkbox" data-clear="${p.src}" ${r?.clearedOn?"checked":""}> ${r?.clearedOn?fmtDate(r.clearedOn):""}</label>`}</td>`:""}</tr>`; }).join("")}</tbody></table></div>
    ${rowsAll.length>60&&!ui.bankAll?`<button class="btn sm ghost" data-bankall style="margin-top:8px">Show all ${rowsAll.length}</button>`:""}`:`<p class="muted">No entries yet.</p>`}</div>`; }
 
-/* ---- expenses ---- */
-VIEWS.expenses=()=>{ const p=ui.p_expenses||"month", R=lRange(p); const rows=st.expenses.filter(e=>inP(e.date,R)&&qMatch("expenses",[e.category,e.paidTo,e.note,e.billNo].join(" "))).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
-  const t=today(); const byCat={}; rows.forEach(e=>{ byCat[e.category||"Other"]=(byCat[e.category||"Other"]||0)+(+e.amount||0); }); const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
-  return `<div class="head"><div><h1>Expenses</h1><p>Fuel, salaries, rent, loading and every other running cost. Add a photo of the receipt. ${TAXL()} on bills can be claimed back.</p></div><button class="btn pri" data-new="expenses">Add expense</button></div>${accNote()}
-  <div class="acc-toolbar">${searchBox("expenses","Search category, paid to or note")}<button class="btn sm ghost" data-csv="expenses">Export CSV</button></div>${periodSeg(p,`data-lp="expenses" data-lpv`)}
-  <div class="mini-kpis">${kpi("Today",dm(st.expenses.filter(e=>e.date===t).reduce((a,e)=>a+(+e.amount||0),0)))}${kpi("This period",dm(rows.reduce((a,e)=>a+(+e.amount||0),0)),rows.length+" entries")}${kpi(TAXL()+" to claim",dm(rows.reduce((a,e)=>a+(+e.tax||0),0)))}${kpi("Biggest",cats[0]?esc(cats[0][0]):"–",cats[0]?dm(cats[0][1]):"")}</div>
-  ${cats.length>1?`<div class="panel"><h2>By category</h2><div class="list">${cats.map(([c,v])=>`<div class="li"><div class="grow"><b>${esc(c)}</b><div class="pbar"><i style="width:${Math.round(v*100/cats[0][1])}%;background:var(--status-warning,#d89b2b)"></i></div></div><b class="num">${dm(v)}</b></div>`).join("")}</div></div>`:""}
-  ${rows.length?`<div class="tbl-wrap"><table class="acc-t"><thead><tr><th>Date</th><th>Category</th><th>Paid to</th><th>Paid from</th><th class="num">Amount</th><th></th></tr></thead><tbody>${rows.map(e=>`<tr class="click" data-edit="expenses:${e.id}"><td>${fmtDate(e.date)}</td><td><b>${esc(e.category||"")}</b>${e.note?`<div class="sub">${esc(e.note.slice(0,70))}</div>`:""}</td><td>${esc(e.paidTo||"")}${e.billNo?`<div class="sub mono">${esc(e.billNo)}</div>`:""}</td><td>${esc(acctInfo(e.acct||"cash").name)}<div class="sub">${esc(e.method||"")}${e.assignedTo?" · "+esc(personName(e.assignedTo)):""}</div></td><td class="num"><b>${dm(e.amount)}</b>${+e.tax?`<div class="sub">${TAXL()} ${nf(e.tax)}</div>`:""}${filesFor("expenses",e.id).length?'<div class="sub">📎 receipt</div>':""}</td><td>${rowBtns("expenses",e.id)}</td></tr>`).join("")}</tbody></table></div>`
-  :`<div class="panel"><div class="empty"><b>Nothing in this period</b>Add each expense the day it happens, with a photo of the receipt.</div></div>`}`; };
+/* ---- expenses, with CEO / CFO approval ---- */
+const expApprovers=()=>Array.isArray(DS().approvers)?DS().approvers:[];
+const isExpApprover=()=>!!myId&&expApprovers().includes(myId);
+const expStatus=e=>e.status||"Approved"; // records from before approvals were added count as approved
+const expOk=e=>expStatus(e)==="Approved";
+const pendingExp=()=>st.expenses.filter(e=>expStatus(e)==="Pending");
+const approverNames=()=>expApprovers().map(id=>personName(id)).filter(Boolean).join(" or ")||"an approver";
+function expPill(e){ const s=expStatus(e); return s==="Approved"?`<span class="pill ok">Approved</span>${e.decidedBy?`<div class="sub">by ${esc(personName(e.decidedBy))}</div>`:""}`:s==="Rejected"?`<span class="pill bad">Rejected</span>${e.decidedBy?`<div class="sub">by ${esc(personName(e.decidedBy))}</div>`:""}`:`<span class="pill warn">Waiting approval</span>`; }
+function expActions(e){ const s=expStatus(e); const a=isExpApprover();
+  return `<div class="row" style="flex-wrap:nowrap">${a&&s!=="Approved"?`<button class="btn sm" data-expok="${e.id}">Approve</button>`:""}${a&&s==="Pending"?`<button class="btn sm ghost danger" data-expno="${e.id}">Reject</button>`:""}<button class="btn sm ghost" data-edit="expenses:${e.id}">${s==="Rejected"&&!a?"Fix & resend":"Edit"}</button>${a||s!=="Approved"?`<button class="btn sm ghost danger" data-rdel="expenses:${e.id}">Delete</button>`:""}</div>`; }
+VIEWS.expenses=()=>{ const tab=ui.eTab||(isExpApprover()&&pendingExp().length?"pending":"all"); const p=ui.p_expenses||"month", R=lRange(p);
+  const base=st.expenses.filter(e=>qMatch("expenses",[e.category,e.paidTo,e.note,e.billNo,e.rejectReason].join(" ")));
+  const rows=(tab==="pending"?base.filter(e=>expStatus(e)==="Pending"):tab==="rejected"?base.filter(e=>expStatus(e)==="Rejected"&&inP(e.date,R)):base.filter(e=>inP(e.date,R))).sort((a,b)=>(b.date||"").localeCompare(a.date||""));
+  const ok=rows.filter(expOk); const t=today(); const byCat={}; ok.forEach(e=>{ byCat[e.category||"Other"]=(byCat[e.category||"Other"]||0)+(+e.amount||0); }); const cats=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+  const pend=pendingExp(); const noAppr=!expApprovers().length;
+  return `<div class="head"><div><h1>Expenses</h1><p>Every running cost, with a photo of the receipt. ${noAppr?"":`An expense counts in the books only after ${esc(approverNames())} approves it.`}</p></div><button class="btn pri" data-new="expenses">Add expense</button></div>${accNote()}
+  ${noAppr&&isAdmin()?`<div class="banner info" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>No expense approvers set.</b> Choose who approves expenses (for example the CEO and CFO).</span><a class="btn sm pri" href="#books" data-btab="settings">Choose approvers</a></div>`:""}
+  ${isExpApprover()&&pend.length?`<div class="banner" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>${pend.length} expense${pend.length>1?"s":""} waiting for your approval</b> · ${dm(pend.reduce((a,e)=>a+(+e.amount||0),0))}</span>${tab!=="pending"?`<button class="btn sm pri" data-etab="pending">Review now</button>`:""}</div>`:""}
+  ${tabs(tab,[["all","All"],["pending","Waiting approval",pend.length||""],["rejected","Rejected"]],"data-etab")}
+  <div class="acc-toolbar">${searchBox("expenses","Search category, paid to or note")}<button class="btn sm ghost" data-csv="expenses">Export CSV</button></div>${tab==="pending"?"":periodSeg(p,`data-lp="expenses" data-lpv`)}
+  ${tab==="all"?`<div class="mini-kpis">${kpi("Today (approved)",dm(st.expenses.filter(e=>e.date===t&&expOk(e)).reduce((a,e)=>a+(+e.amount||0),0)))}${kpi("Approved this period",dm(ok.reduce((a,e)=>a+(+e.amount||0),0)),ok.length+" entries")}${kpi("Waiting approval",dm(pend.reduce((a,e)=>a+(+e.amount||0),0)),pend.length+" entries",pend.length?"--status-warning":"")}${kpi(TAXL()+" to claim",dm(ok.reduce((a,e)=>a+(+e.tax||0),0)))}${kpi("Biggest",cats[0]?esc(cats[0][0]):"–",cats[0]?dm(cats[0][1]):"")}</div>`:""}
+  ${tab==="all"&&cats.length>1?`<div class="panel"><h2>Approved, by category</h2><div class="list">${cats.map(([c,v])=>`<div class="li"><div class="grow"><b>${esc(c)}</b><div class="pbar"><i style="width:${Math.round(v*100/cats[0][1])}%;background:var(--status-warning,#d89b2b)"></i></div></div><b class="num">${dm(v)}</b></div>`).join("")}</div></div>`:""}
+  ${rows.length?`<div class="tbl-wrap"><table class="acc-t"><thead><tr><th>Date</th><th>Category</th><th>Paid to</th><th>Paid from</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(e=>`<tr class="click" data-edit="expenses:${e.id}"><td>${fmtDate(e.date)}</td><td><b>${esc(e.category||"")}</b>${e.note?`<div class="sub">${esc(e.note.slice(0,70))}</div>`:""}${expStatus(e)==="Rejected"&&e.rejectReason?`<div class="sub" style="color:var(--status-error)">Rejected: ${esc(e.rejectReason)}</div>`:""}</td><td>${esc(e.paidTo||"")}${e.billNo?`<div class="sub mono">${esc(e.billNo)}</div>`:""}</td><td>${esc(acctInfo(e.acct||"cash").name)}<div class="sub">${esc(e.method||"")}${e.assignedTo?" · "+esc(personName(e.assignedTo)):e.createdBy?" · "+esc(personName(e.createdBy)):""}</div></td><td class="num"><b>${dm(e.amount)}</b>${+e.tax?`<div class="sub">${TAXL()} ${nf(e.tax)}</div>`:""}${filesFor("expenses",e.id).length?'<div class="sub">📎 receipt</div>':""}</td><td>${expPill(e)}</td><td>${expActions(e)}</td></tr>`).join("")}</tbody></table></div>`
+  :`<div class="panel"><div class="empty"><b>${tab==="pending"?"Nothing waiting for approval":"Nothing in this period"}</b>${tab==="pending"?"New expenses from the team show up here for approval.":"Add each expense the day it happens, with a photo of the receipt."}</div></div>`}`; };
+async function decideExpense(id,ok,reason){ const e=byId("expenses",id); if(!e) return; if(!isExpApprover()){ toast("Only "+approverNames()+" can approve expenses."); return; }
+  try{ await save("expenses",id,{...strip(e),status:ok?"Approved":"Rejected",decidedBy:myId,decidedAt:new Date().toISOString(),rejectReason:ok?"":(reason||"")}); toast(ok?"Approved · added to the books":"Rejected"); }catch(_){} }
+function askReject(id){ const e=byId("expenses",id); if(!e) return;
+  let box=$("#overlay2"); if(!box){ box=document.createElement("div"); box.id="overlay2"; document.body.appendChild(box); }
+  box.innerHTML=`<div class="scrim modal-scrim" style="z-index:90"><form class="modal" id="rejform" style="width:min(480px,100%)" role="dialog" aria-modal="true" aria-label="Reject expense">
+   <div class="ph"><h2>Reject expense</h2><button type="button" class="btn ghost" data-x>Close</button></div>
+   <p class="muted" style="margin:0">${esc(e.category||"Expense")} · ${dm(e.amount)} · ${fmtD(e.date)}${e.createdBy?" · added by "+esc(personName(e.createdBy)):""}</p>
+   <label><span>Reason (shown to the person who added it)</span><textarea name="r" required placeholder="No receipt attached, amount doesn't match the bill"></textarea></label>
+   <div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-x>Cancel</button><button class="btn danger">Reject</button></div></form></div>`;
+  const close=()=>{ box.innerHTML=""; }; box.querySelectorAll("[data-x]").forEach(b=>b.onclick=close);
+  box.querySelector("#rejform").onsubmit=async ev=>{ ev.preventDefault(); const r=new FormData(ev.target).get("r"); close(); await decideExpense(id,false,String(r||"").trim()); };
+  setTimeout(()=>box.querySelector("textarea")?.focus(),30); }
+document.addEventListener("click",ev=>{ const t=ev.target;
+  const ok=t.closest("[data-expok]"); if(ok){ ev.preventDefault(); ev.stopPropagation(); decideExpense(ok.dataset.expok,true); return; }
+  const no=t.closest("[data-expno]"); if(no){ ev.preventDefault(); ev.stopPropagation(); askReject(no.dataset.expno); return; }
+  const et=t.closest("[data-etab]"); if(et){ ui.eTab=et.dataset.etab; render(); return; } },true);
+// the expense form: approvers' own entries are approved straight away; anyone else's go for approval, and any change sends it back
+{ const _of2=openForm; openForm=function(coll,id,preset){ const r=_of2(coll,id,preset); if(coll!=="expenses") return r; const f=$("#mform"); if(!f) return r;
+    const e=id?byId("expenses",id):null; const appr=isExpApprover(); const s=e?expStatus(e):"";
+    const note=document.createElement("div"); note.className="banner"+(s==="Rejected"?"":" info"); note.style.margin="0";
+    note.innerHTML=!expApprovers().length?"":s==="Rejected"?`<b>Rejected</b>${e.decidedBy?" by "+esc(personName(e.decidedBy)):""}${e.rejectReason?": "+esc(e.rejectReason):""}. ${appr?"":"Fix it and save to send it for approval again."}`
+      :appr?(s==="Pending"?`Waiting for approval. Saving this as an approver approves it.`:`You approve expenses, so what you save here counts straight away.`)
+      :s==="Approved"?`Approved${e.decidedBy?" by "+esc(personName(e.decidedBy)):""}. If you change it, it goes back to ${esc(approverNames())} for approval.`:`This goes to ${esc(approverNames())} for approval before it counts in the books.`;
+    if(note.innerHTML){ const h=f.querySelector(".form"); h?.parentNode.insertBefore(note,h); }
+    const sub=f.onsubmit; f.onsubmit=async ev=>{ ev.preventDefault();
+      const _save=save; save=async(c,i,data)=>{ save=_save; if(c==="expenses"&&expApprovers().length){ if(appr) Object.assign(data,{status:"Approved",decidedBy:myId,decidedAt:new Date().toISOString(),rejectReason:""}); else Object.assign(data,{status:"Pending",decidedBy:"",decidedAt:"",rejectReason:""}); } return _save(c,i,data); };
+      try{ await sub(ev); } finally{ save=_save; } };
+    return r; }; }
 
 /* ---- stock ---- */
 VIEWS.stock=()=>{ const tab=ui.kTab||"items";
@@ -4015,7 +4059,7 @@ function taxData(R){ const gst=TAXMODE()==="GST"; const out={},inp={}; const hsn
     if(sh?.taxId) b2b+=sg*c.taxable; else b2c+=sg*c.taxable;
     reg.push([s.date,s.no||"",t==="invoice"?"Invoice":"Credit note",sh?.name||"Walk-in",sh?.taxId||"",c.pos||"",...Object.entries(c.byRate).map(([r,o])=>r+"%: "+r2(o.taxable)).join("; ").split("§"),r2(sg*c.taxable),c.inter?r2(sg*c.tax):0,c.inter?0:r2(sg*c.tax/2),c.inter?0:r2(sg*c.tax/2),r2(sg*c.total)]); });
   st.purchases.forEach(b=>{ const t=docTypeOf("purchases",b); if(!inP(b.date,R)) return; const c=docCalc("purchases",b), sg=t==="bill"?1:-1; Object.entries(c.byRate).forEach(([r,o])=>{ const x=inp[r]||(inp[r]={taxable:0,tax:0}); x.taxable+=sg*o.taxable; x.tax+=sg*o.tax; }); });
-  let expTax=0, expAmt=0; st.expenses.forEach(e=>{ if(!inP(e.date,R)||!(+e.tax)) return; expTax+=+e.tax; expAmt+=(+e.amount||0)-(+e.tax); });
+  let expTax=0, expAmt=0; st.expenses.forEach(e=>{ if(!expOk(e)||!inP(e.date,R)||!(+e.tax)) return; expTax+=+e.tax; expAmt+=(+e.amount||0)-(+e.tax); });
   const outT=r2(Object.values(out).reduce((a,x)=>a+x.tax,0)), inT=r2(Object.values(inp).reduce((a,x)=>a+x.tax,0)+expTax);
   return {gst,out,inp,hsn,b2b,b2c,reg,expTax:r2(expTax),expAmt:r2(expAmt),outT,inT,net:r2(outT-inT)}; }
 function repTax(){ const p=ui.p_tax||"month", R=lRange(p); const D=taxData(R); const T=TAXL();
@@ -4072,6 +4116,8 @@ function repSettings(){ const d=DS(); const can=isManager(); const gst=TAXMODE()
    ${f("taxMode","Tax system",TAXMODE(),{sel:[["GST","India GST (CGST + SGST or IGST)"],["VAT","UAE / GCC VAT"],["none","No tax"]]})}${f("taxId",gst?"GSTIN":"TRN",d.taxId||"")}
    ${f("state","Your state (for GST)",d.state||"",{sel:[["","–"],...IN_STATES.map(s=>[s[1],s[1]+" ("+s[0]+")"])],hint:"Sales to other states get IGST, same state CGST + SGST."})}${f("defaultTax","Default tax rate %",d.defaultTax??DEFTAX(),{type:"number"})}
    ${f("currency","Currency",DCUR(),{sel:["INR","AED","USD","SAR","OMR","QAR"].map(x=>[x,x])})}${f("fyStart","Financial year starts",d.fyStart||(DCUR()==="INR"?4:1),{sel:[[1,"January"],[4,"April"],[7,"July"],[10,"October"]]})}
+   <div class="full fsec"><h3>Expense approval</h3><p>Expenses count in the books only after one of these people approves them. What they add themselves is approved straight away.</p></div>
+   <div class="full acc-appr">${team.filter(m=>m.active!==false&&!m.removed_at).map(m=>`<label class="acc-chk"><input type="checkbox" name="approvers" value="${m.id}" ${expApprovers().includes(m.id)?"checked":""} ${isAdmin()?"":"disabled"}> ${esc(m.full_name||m.email)}${m.department?` <span class="muted">· ${esc(m.department)}</span>`:""} <span class="muted">(${esc(m.role||"")})</span></label>`).join("")}${isAdmin()?"":`<small class="fhint">Only admins can change approvers.</small>`}</div>
    <div class="full fsec"><h3>Payment details on invoices</h3></div>
    ${f("bankName","Bank name and branch",d.bankName||"")}${f("bankAcc","Account no. / IBAN",d.bankAcc||"")}${f("bankCode",gst?"IFSC":"SWIFT / routing",d.bankCode||"")}${f("upiId","UPI ID (prints a QR code)",d.upiId||"",{ph:"alcanza@okhdfc"})}
    <div class="full fsec"><h3>Numbering and wording</h3></div>
@@ -4318,7 +4364,7 @@ function csvOut(name,head,rows){ downloads.save({filename:name+"-"+today()+".csv
 function exportCsv(k){ const gst=TAXMODE()==="GST";
   if(k==="sales"||k==="purchases"){ const coll=k; const rows=st[coll].slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(d=>{ const c=docCalc(coll,d); const p=partyOfDoc(coll,d); return [d.date,docLabel(coll,d),d.no||"",d.billNo||"",p?.name||"",p?.taxId||"",c.taxable,c.tax,c.other,c.round,c.total,docDue(coll,d),docStatus(coll,d)[0]]; });
     return csvOut(k,["Date","Type","No.","Supplier bill no.",coll==="sales"?"Customer":"Supplier","GSTIN/TRN","Taxable",TAXL(),"Other","Round-off","Total","Balance","Status"],rows); }
-  if(k==="expenses") return csvOut("expenses",["Date","Category","Paid to","Bill no.","Paid from","Method","Amount",TAXL(),"Note"],st.expenses.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(e=>[e.date,e.category,e.paidTo,e.billNo,acctInfo(e.acct||"cash").name,e.method,e.amount,e.tax||0,e.note]));
+  if(k==="expenses") return csvOut("expenses",["Date","Category","Paid to","Bill no.","Paid from","Method","Amount",TAXL(),"Note","Status","Decided by","Reject reason"],st.expenses.slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")).map(e=>[e.date,e.category,e.paidTo,e.billNo,acctInfo(e.acct||"cash").name,e.method,e.amount,e.tax||0,e.note,expStatus(e),e.decidedBy?personName(e.decidedBy):"",e.rejectReason||""]));
   if(k==="stock") return csvOut("stock",["Item","Code","HSN","Unit","In stock","Avg cost","Selling price","Stock value"],st.stock_items.map(i=>[i.name,i.sku,i.hsn,i.unit,r2(itemQty(i.id)),r2(avgCost(i.id)),i.sellPrice,r2(eng().IS[i.id]?.val||0)]));
   if(k==="shops") return csvOut("customers",["Name","Type","Area","Contact","Phone","GSTIN/TRN","Credit days","Balance"],st.shops.map(s=>[s.name,s.type,s.area,s.contact,s.phone,s.taxId,s.creditDays,shopBal(s.id)]));
   if(k==="bank"){ const a=ui.bankAcc||"cash"; return csvOut("account",["Date","Details","In","Out"],eng().P.filter(p=>p.acct===a).map(p=>[p.date,p.memo,p.dr,p.cr])); }
@@ -4333,6 +4379,7 @@ document.addEventListener("click",async ev=>{ const t=ev.target;
   const lp=t.closest("[data-lp]"); if(lp){ ui["p_"+lp.dataset.lp]=lp.dataset.lpv; render(); return; }
   const sp=t.closest("[data-stmtp]"); if(sp){ ui.stmtP=sp.dataset.stmtp; const pk=$("[data-stmtprint]")?.dataset.stmtprint; if(pk) openStatement(pk); return; }
   const tb=t.closest("[data-stab],[data-ptab],[data-mtab],[data-ktab],[data-btab]"); if(tb){ const k=Object.keys(tb.dataset)[0]; const map={stab:"sTab",ptab:"pTab",mtab:"mTab",ktab:"kTab",btab:"bTab"}; ui[map[k]]=tb.dataset[k]; if(tb.tagName==="A"){ ev.preventDefault(); const h=tb.getAttribute("href"); if(location.hash!==h) location.hash=h; else render(); } else render(); return; }
+  const eg=t.closest("[data-etabgo]"); if(eg){ ev.stopPropagation(); ui.eTab=eg.dataset.etabgo; if(location.hash!=="#expenses") location.hash="#expenses"; else render(); return; }
   const an=t.closest("[data-anby]"); if(an){ ui.anBy=an.dataset.anby; render(); return; }
   const ag=t.closest("[data-agside]"); if(ag){ ui.agSide=ag.dataset.agside; render(); return; }
   const ba=t.closest("[data-bacc]"); if(ba){ ui.bankAcc=ba.dataset.bacc; render(); return; }
@@ -4366,7 +4413,7 @@ document.addEventListener("change",async ev=>{ const t=ev.target;
 });
 document.addEventListener("input",ev=>{ const t=ev.target; if(t.matches?.("[data-accq]")){ ui["q_"+t.dataset.accq]=t.value; clearTimeout(ui._qT); ui._qT=setTimeout(()=>{ render(); const el=document.querySelector(`[data-accq="${t.dataset.accq}"]`); if(el){ el.focus(); el.setSelectionRange(el.value.length,el.value.length); } },250); } });
 document.addEventListener("submit",async ev=>{ if(ev.target.id!=="accset") return; ev.preventDefault(); const fd=new FormData(ev.target); const v={...(SETTINGS.distribution||{})}; const pf={...(v.prefixes||{})};
-  fd.forEach((x,k)=>{ if(k.startsWith("pf_")) pf[k.slice(3)]=String(x).trim(); else v[k]=String(x).trim(); }); v.prefixes=pf; v.roundOff=v.roundOff==="1"; v.fyStart=+v.fyStart||1; v.defaultTax=v.defaultTax===""?"":+v.defaultTax; v.setupSeen=true;
+  fd.forEach((x,k)=>{ if(k==="approvers") return; if(k.startsWith("pf_")) pf[k.slice(3)]=String(x).trim(); else v[k]=String(x).trim(); }); if(isAdmin()) v.approvers=fd.getAll("approvers").map(String); v.prefixes=pf; v.roundOff=v.roundOff==="1"; v.fyStart=+v.fyStart||1; v.defaultTax=v.defaultTax===""?"":+v.defaultTax; v.setupSeen=true;
   const {error}=await sb.from("app_settings").upsert({key:"distribution",value:v}); if(error){ toast("Couldn't save: "+error.message); return; } SETTINGS.distribution=v; toast("Settings saved"); render(); });
 function openSource(src){ const [c,id]=src.split(":"); if(c==="sales"||c==="purchases") return openDocEditor(c,id); if(c==="payments") return openPayEditor(id); if(c==="journals") return openJournal(id); if(byId(c,id)) openForm(c,id); }
 
@@ -4386,7 +4433,7 @@ Object.assign(DSI,{store:'<path d="M3 9l1.5-5h15L21 9"/><path d="M4 9v11h16V9"/>
 MODULES.splice(MODULES.findIndex(m=>m[0]==="Contacts"),0,["Local trade","store",["distro","sales","purchases","money","expenses","stock","shops","books"]]);
 DRAWER.splice(1,0,["Local trade",["distro","sales","purchases","money","expenses","stock","shops","books"]]);
 Object.assign(FAB,{distro:["sales","New invoice"],stock:["stock_items","Add item"],sales:["sales","New invoice"],purchases:["purchases","New bill"],shops:["shops","Add customer"],expenses:["expenses","Add expense"],money:["payments","Receive payment"],books:["journals","Journal entry"]});
-{ const _c3=counts; counts=function(){ const c=_c3(); c.stock=st.stock_items.filter(lowStock).length; c.sales=st.sales.filter(s=>docTypeOf("sales",s)==="invoice"&&docDue("sales",s)>0&&s.dueDate&&s.dueDate<today()).length; return c; }; }
+{ const _c3=counts; counts=function(){ const c=_c3(); c.stock=st.stock_items.filter(lowStock).length; c.expenses=isExpApprover()?pendingExp().length:st.expenses.filter(e=>expStatus(e)==="Rejected"&&e.createdBy===myId).length; c.sales=st.sales.filter(s=>docTypeOf("sales",s)==="invoice"&&docDue("sales",s)>0&&s.dueDate&&s.dueDate<today()).length; return c; }; }
 LIST_DEFS.push(["Local trade","expense_category","Expense categories",[]],["Local trade","shop_type","Customer types",[]],["Local trade","warehouse","Stock locations (stores, godowns, vans)",[]]);
 
 let started=false;
